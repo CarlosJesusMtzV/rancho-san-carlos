@@ -36,6 +36,7 @@ export interface AnimalSummary {
   id: number
   visualTag: string
   officialTag: string | null
+  name: string | null
   speciesId: SpeciesId
   speciesName: string
   breedName: string
@@ -70,6 +71,7 @@ export interface WeightItem {
 }
 
 export interface AnimalDetail extends AnimalSummary {
+  markings: string | null
   breedId: number
   origin: Origin
   birthWeightKg: number | null
@@ -107,6 +109,8 @@ export interface AnimalQuery {
 export interface AnimalInput {
   visualTag: string
   officialTag: string | null
+  name: string | null
+  markings: string | null
   breedId: number
   lotId: number | null
   sex: Sex

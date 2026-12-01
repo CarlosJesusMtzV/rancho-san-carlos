@@ -152,6 +152,19 @@ Hato y reproducción, confirmado el 2026-11-19:
 | Razas | Sembradas: bovino Limousin, Charbray, Simmental; cabra Saanen, Alpina, Toggenburg, Boer, Nubia. |
 | Propósito de la raza | Lista fija: carne, leche o carne-leche. Es descriptivo; no cambia que el bovino se vende en pie ni que solo la leche de cabra va a quesería. |
 
+Ganado real y sitio, confirmado el 2026-11-30:
+
+| Decisión | Resultado |
+| --- | --- |
+| Ganado real | Se cargan los bovinos del Excel del rancho (activos y bajas). El SQL de carga vive en `datos-privados/`, ignorada por Git; el script que lo genera sí está en el repositorio. |
+| Nombre y señas | El animal tiene nombre opcional («La Lola») y señas físicas opcionales. No se agrega ubicación (casi todo está en Norias). |
+| Razas bovinas | Se agregan Charolais, Beefmaster, Angus y Cruza, propósito carne. |
+| Sin arete | Los bovinos sin arete reciben uno provisional `SA-001`… para corregirse después. |
+| Bajas sin fecha | Inactivos que no están en la hoja de bajas: vendidos con fecha del corte del Excel (3-nov-2026), anotado en señas como aproximada. |
+| Extraviados | Se registran como muertos, anotando en señas que se extraviaron. |
+| Terceros | No se cargan nombres de compradores ni de quien pagó con un animal. |
+| Sitio en modo claro | Cintillo, portada, pilares y pie siguen el tema: claros en modo claro, oscuros en modo oscuro. |
+
 Tomadas al diseñar (cambiables sin tocar la base):
 
 | Decisión | Valor |

@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""Genera un SQL de carga con el ganado bovino real a partir del Excel del rancho.
+
+Lee las hojas «Base De Datos S.C.» y «BAJAS S.C.» del libro que lleva el rancho y
+escribe un archivo .sql que da de alta los bovinos (activos y bajas) con su raza,
+nombre, señas, fecha de nacimiento, etapa, origen, baja y madre.
+
+El SQL resultante contiene datos reales del negocio: se guarda en datos-privados/
+(ignorada por Git) y NO se sube al repositorio. Ver docs/carga-ganado-real.md.
+
+Uso:
+    pip install openpyxl
+    python scripts/importar_ganado.py ruta/al/Excel.xlsx datos-privados/ganado-real.sql
+
+Requiere el esquema con la migración 10 (nombre, señas y razas Charolais,
+Beefmaster, Angus y Cruza).
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import re
+import sys
+from dataclasses import dataclass, field
+
+try:
+    import openpyxl
+except ImportError:  # pragma: no cover - mensaje para quien lo ejecuta
+    sys.exit('Falta openpyxl. Instálalo con: pip install openpyxl')
+
+BASE_SHEET = 'Base De Datos S.C.'
+BAJAS_SHEET = 'BAJAS S.C.'
+CUTOFF = dt.date(2026, 11, 3)  # fecha del corte del Excel; se usa para bajas sin fecha
+BREEDS = {
+    'CRUZA': 'Cruza', 'LIMOUSIN': 'Limousin', 'BEFFMASTER': 'Beefmaster', 'BEEFMASTER': 'Beefmaster',
+    'CHAROLAIS': 'Charolais', 'CHARBRAY': 'Charbray', 'ANGUS': 'Angus', 'SIMMENTAL': 'Simmental',
+}
+LOWER_WORDS = {'de', 'del', 'la', 'las', 'el', 'los', 'y', 'con', 'en', 'a'}
+# Datos de terceros (compradores, quien pagó con el animal) que no se cargan.
+SCRUB = [
+    (re.compile(r'\(\s*PAGO DE[^)]*\)', re.I), ''),
+    (re.compile(r'CON SEÑAL DE J\.?\s*P\.?', re.I), 'con señal de otro hato'),
+    (re.compile(r'\s+J\.\s*P\.', re.I), ''),
+]
+
+
+@dataclass
+class Animal:
+    cons: int
+    visual_tag: str
+    official_tag: str | None
+    name: str | None
+    markings: str | None
+    breed: str
+    sex: str
+    birth_date: dt.date | None
+    stage: str = ''
+    origin: str = 'born_on_ranch'
+    lifecycle: str = 'active'
+    exit_date: dt.date | None = None
+    notes: list[str] = field(default_factory=list)
+    dam_tag: str | None = None
+    text: str = ''
+
+
+def find_rows(workbook, title: str):
+    sheet = next((ws for ws in workbook.worksheets if ws.title.strip() == title), None)
+    if sheet is None:
+        sys.exit(f'No encontré la hoja «{title}» en el Excel.')
+    rows = list(sheet.iter_rows(values_only=True))
+    for index, row in enumerate(rows):
+        if row and any(isinstance(value, str) and 'ARETE' in value for value in row if value):
+            return [r for r in rows[index + 1:] if r and any(v is not None for v in r)]
+    sys.exit(f'No encontré el encabezado de la hoja «{title}».')
+
+
+def parse_date(value) -> dt.date | None:
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    if isinstance(value, str):
+        for fmt in ('%d-%m-%Y', '%d/%m/%Y'):
+            try:
+                return dt.datetime.strptime(value.strip(), fmt).date()
+            except ValueError:
+                pass
+    return None
+
+
+def clean(value) -> str | None:
+    if value is None:
+        return None
+    text = re.sub(r'\s+', ' ', str(value)).strip(' ,.-')
+    return None if text.upper() in ('', 'N/A', 'NONE') else text
+
+
+def scrub(text: str) -> str:
+    for pattern, replacement in SCRUB:
+        text = pattern.sub(replacement, text)
+    return re.sub(r'\s+', ' ', text).strip(' ,')
+
+
+def title_name(value) -> str | None:
+    text = clean(value)
+    if not text:
+        return None
+    words = scrub(text).lower().split(' ')
+    return ' '.join(w if i and w in LOWER_WORDS else w[:1].upper() + w[1:] for i, w in enumerate(words))[:60] or None
+
+
+def sentence(value) -> str | None:
+    text = clean(value)
+    if not text:
+        return None
+    text = scrub(text).lower()
+    return text[:1].upper() + text[1:]
+
+
+def tag_digits(value) -> str | None:
+    text = str(value).strip() if value is not None else ''
+    return str(int(text)) if text.isdigit() else None
+
+
+def months_between(start: dt.date, end: dt.date) -> int:
+    return (end.year - start.year) * 12 + end.month - start.month - (end.day < start.day)
+
+
+def build(path: str, today: dt.date) -> tuple[list[Animal], list[str]]:
+    workbook = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    base = [r for r in find_rows(workbook, BASE_SHEET) if r[3] == 'BOVINO']
+    exits = {r[1]: r for r in find_rows(workbook, BAJAS_SHEET) if r[3] == 'BOVINO'}
+    report: list[str] = []
+    animals: list[Animal] = []
+    provisional = 0
+
+    for row in base:
+        cons, sex_text, tag = row[1], row[4], row[5]
+        if sex_text not in ('HEMBRA', 'MACHO'):
+            if any(clean(v) for v in row[5:13]):
+                report.append(f'Omitido #{cons}: sin sexo registrado ({clean(row[12]) or "sin señas"}).')
+            continue
+        digits = tag_digits(tag)
+        if digits:
+            visual, official = digits, digits.zfill(10)
+        else:
+            provisional += 1
+            visual, official = f'SA-{provisional:03d}', None
+        animal = Animal(
+            cons=cons, visual_tag=visual, official_tag=official,
+            name=title_name(row[11]), markings=sentence(row[12]),
+            breed=BREEDS.get(str(row[6] or 'CRUZA').strip().upper(), 'Cruza'),
+            sex='F' if sex_text == 'HEMBRA' else 'M', birth_date=parse_date(row[7]),
+            text=' '.join(str(v) for v in (row[11], row[12], row[14] if len(row) > 14 else None) if v).upper(),
+        )
+        if not digits:
+            animal.notes.append('Arete provisional: no tenía arete en el registro')
+        if animal.birth_date and animal.birth_date > today:
+            report.append(f'#{cons}: fecha de nacimiento futura {animal.birth_date}, se deja vacía.')
+            animal.birth_date = None
+        if 'COMPR' in animal.text or 'RECIBIDA' in animal.text:
+            animal.origin = 'purchased'
+
+        status = row[9]
+        if status == 'INACTIVO':
+            exit_row = exits.get(cons)
+            reason = str(exit_row[13] or '').upper() if exit_row else ''
+            animal.exit_date = parse_date(exit_row[2]) if exit_row else None
+            if 'MUERT' in reason:
+                animal.lifecycle = 'dead'
+            elif 'PERDIDA' in reason:
+                animal.lifecycle = 'dead'
+                animal.notes.append('Se extravió')
+            elif 'VENT' in reason or 'EXPORT' in reason:
+                animal.lifecycle = 'sold'
+            elif exit_row:
+                animal.lifecycle = 'sold'
+                animal.notes.append('Motivo de baja no registrado')
+            else:
+                animal.lifecycle = 'sold'
+                animal.notes.append(f'Baja sin fecha en el registro; fecha aproximada {CUTOFF:%d/%m/%Y}')
+            if animal.exit_date is None:
+                animal.exit_date = CUTOFF
+            if animal.birth_date and animal.exit_date < animal.birth_date:
+                report.append(f'#{cons}: baja ({animal.exit_date}) antes del nacimiento; se usa el nacimiento.')
+                animal.exit_date = animal.birth_date
+        animals.append(animal)
+
+    by_digits = {a.visual_tag: a for a in animals if a.visual_tag.isdigit()}
+    by_cons = {a.cons: a for a in animals}
+
+    def suitable(dam: Animal | None, child: Animal) -> bool:
+        return (dam is not None and dam is not child and dam.sex == 'F'
+                and (not dam.birth_date or not child.birth_date or dam.birth_date < child.birth_date))
+
+    # Madre: «HIJO/A DE ... <arete> (<consecutivo>)» en nombre, señas o comentario.
+    for child in animals:
+        match = re.search(r'HIJ[OA]\s+DE\b(.*)', child.text)
+        if not match:
+            continue
+        tail = match.group(1)
+        dam = None
+        number = re.search(r'(\d{6,10})', tail)
+        if number:
+            dam = by_digits.get(str(int(number.group(1))))
+        if dam is None:
+            cons_match = re.search(r'\((\d{1,3})\)', tail)
+            if cons_match:
+                dam = by_cons.get(int(cons_match.group(1)))
+        if suitable(dam, child):
+            child.dam_tag = dam.visual_tag
+    # Madre por «PARIDA CON BECERRO/A (…6065942)» en la ficha de la vaca.
+    for dam in animals:
+        for suffix in re.findall(r'PARIDA CON BECERR[OA]\s*\(\W*(\d{4,})\)', dam.text):
+            matches = [a for a in animals if a.visual_tag.isdigit() and a.visual_tag.endswith(suffix)]
+            if len(matches) == 1 and matches[0].dam_tag is None and suitable(dam, matches[0]):
+                matches[0].dam_tag = dam.visual_tag
+
+    mothers = {a.dam_tag for a in animals if a.dam_tag}
+    for animal in animals:
+        ref = animal.exit_date or today
+        age = months_between(animal.birth_date, ref) if animal.birth_date else None
+        text = animal.text
+        if animal.sex == 'M':
+            if 'SEMENTAL' in text or 'TORO' in text:
+                animal.stage = 'bull'
+            elif (age is not None and age < 12) or (age is None and 'BECERR' in text):
+                animal.stage = 'calf'
+            else:
+                animal.stage = 'steer'
+        else:
+            if (age is not None and age < 10) or (age is None and 'BECERR' in text):
+                animal.stage = 'calf'
+            elif animal.visual_tag in mothers or 'VACA' in text or (age is not None and age >= 36):
+                animal.stage = 'cow'
+            else:
+                animal.stage = 'heifer'
+        if animal.notes:
+            parts = ([animal.markings] if animal.markings else []) + animal.notes
+            animal.markings = '. '.join(parts)[:255]
+
+    report.insert(0, f'Bovinos a cargar: {len(animals)} '
+                     f'({sum(a.lifecycle == "active" for a in animals)} activos, '
+                     f'{sum(a.lifecycle == "sold" for a in animals)} vendidos, '
+                     f'{sum(a.lifecycle == "dead" for a in animals)} muertos); '
+                     f'{provisional} con arete provisional; {len(mothers)} madres ligadas a '
+                     f'{sum(1 for a in animals if a.dam_tag)} crías; '
+                     f'{sum(a.origin == "purchased" for a in animals)} comprados.')
+    return animals, report
+
+
+def sql_text(value) -> str:
+    return 'NULL' if value is None else "'" + str(value).replace("'", "''") + "'"
+
+
+def write_sql(animals: list[Animal], out_path: str, source: str) -> None:
+    lines = [
+        '-- Carga del ganado bovino real de Rancho San Carlos.',
+        f'-- Generado el {dt.date.today():%d/%m/%Y} por scripts/importar_ganado.py desde {source.split("/")[-1]}.',
+        '-- CONTIENE DATOS REALES DEL NEGOCIO: no se sube a Git (datos-privados/ está ignorada).',
+        '-- Uso: docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1 < datos-privados/ganado-real.sql',
+        '',
+        'BEGIN;',
+        '',
+        'DO $$',
+        'BEGIN',
+        "    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'animals' AND column_name = 'markings') THEN",
+        "        RAISE EXCEPTION 'Falta la migración 10 (nombre y señas del animal). Aplícala antes de cargar el ganado.';",
+        '    END IF;',
+        '    IF EXISTS (SELECT 1 FROM animals WHERE visual_tag IN (' + ', '.join(sql_text(a.visual_tag) for a in animals) + ')) THEN',
+        "        RAISE EXCEPTION 'Ya hay animales con alguno de estos aretes: la carga ya se hizo o choca con datos existentes.';",
+        '    END IF;',
+        'END',
+        '$$;',
+        '',
+        'INSERT INTO animals (visual_tag, official_tag, name, markings, species_id, breed_id, sex, birth_date,',
+        '                     production_stage, origin, lifecycle_status, exit_date)',
+        'SELECT v.visual_tag, v.official_tag, v.name, v.markings, 1, b.id, v.sex, v.birth_date::date,',
+        '       v.stage, v.origin, v.lifecycle, v.exit_date::date',
+        'FROM (VALUES',
+    ]
+    values = []
+    for a in animals:
+        values.append('    (' + ', '.join([
+            sql_text(a.visual_tag), sql_text(a.official_tag), sql_text(a.name), sql_text(a.markings),
+            sql_text(a.breed), sql_text(a.sex), sql_text(a.birth_date.isoformat() if a.birth_date else None),
+            sql_text(a.stage), sql_text(a.origin), sql_text(a.lifecycle),
+            sql_text(a.exit_date.isoformat() if a.exit_date else None),
+        ]) + ')')
+    lines.append(',\n'.join(values))
+    lines += [
+        ') AS v(visual_tag, official_tag, name, markings, breed, sex, birth_date, stage, origin, lifecycle, exit_date)',
+        'JOIN breeds b ON b.species_id = 1 AND b.name = v.breed;',
+        '',
+        'DO $$',
+        'DECLARE cargados integer;',
+        'BEGIN',
+        '    SELECT count(*) INTO cargados FROM animals WHERE visual_tag IN (' + ', '.join(sql_text(a.visual_tag) for a in animals) + ');',
+        f'    IF cargados <> {len(animals)} THEN',
+        f"        RAISE EXCEPTION 'Se esperaban {len(animals)} bovinos y se cargaron %%: revisa que existan las razas.', cargados;",
+        '    END IF;',
+        'END',
+        '$$;',
+        '',
+    ]
+    links = [(a.visual_tag, a.dam_tag) for a in animals if a.dam_tag]
+    if links:
+        lines += [
+            '-- Madres.',
+            'UPDATE animals c SET dam_id = m.id',
+            'FROM (VALUES',
+            ',\n'.join(f'    ({sql_text(child)}, {sql_text(dam)})' for child, dam in links),
+            ') AS x(child, dam)',
+            'JOIN animals m ON m.visual_tag = x.dam',
+            'WHERE c.visual_tag = x.child;',
+            '',
+        ]
+    lines += ['COMMIT;', '']
+    with open(out_path, 'w', encoding='utf-8') as handle:
+        handle.write('\n'.join(lines).replace('%%', '%'))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('excel', help='Ruta al Excel del rancho (.xlsx)')
+    parser.add_argument('salida', help='Archivo .sql a generar (dentro de datos-privados/)')
+    args = parser.parse_args()
+    animals, report = build(args.excel, dt.date.today())
+    write_sql(animals, args.salida, args.excel)
+    print('\n'.join(report))
+    print(f'SQL generado en {args.salida}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

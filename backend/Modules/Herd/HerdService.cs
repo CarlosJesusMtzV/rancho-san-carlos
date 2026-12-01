@@ -25,7 +25,7 @@ public sealed class HerdService(TecNMDbContext db)
             .ToListAsync(cancellationToken);
 
         var lots = await db.AnimalLots.AsNoTracking()
-            .OrderBy(item => item.SpeciesId).ThenBy(item => item.Code)
+            .OrderBy(item => item.SpeciesId).ThenBy(item => item.Id)
             .Select(item => new LotItem(
                 item.Id,
                 item.SpeciesId,
@@ -133,7 +133,8 @@ public sealed class HerdService(TecNMDbContext db)
             var pattern = $"%{search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
             animals = animals.Where(animal =>
                 EF.Functions.ILike(animal.VisualTag, pattern) ||
-                (animal.OfficialTag != null && EF.Functions.ILike(animal.OfficialTag, pattern)));
+                (animal.OfficialTag != null && EF.Functions.ILike(animal.OfficialTag, pattern)) ||
+                (animal.Name != null && EF.Functions.ILike(animal.Name, pattern)));
         }
 
         var total = await animals.CountAsync(cancellationToken);
@@ -146,6 +147,7 @@ public sealed class HerdService(TecNMDbContext db)
                 animal.Id,
                 animal.VisualTag,
                 animal.OfficialTag,
+                animal.Name,
                 animal.SpeciesId,
                 SpeciesName = animal.Species.Name,
                 BreedName = animal.Breed.Name,
@@ -167,6 +169,7 @@ public sealed class HerdService(TecNMDbContext db)
                 row.Id,
                 row.VisualTag,
                 row.OfficialTag,
+                row.Name,
                 row.SpeciesId,
                 row.SpeciesName,
                 row.BreedName,
@@ -207,7 +210,7 @@ public sealed class HerdService(TecNMDbContext db)
         await ApplyAsync(animal, new AnimalFields(
             request.VisualTag, request.OfficialTag, request.BreedId, request.LotId, request.Sex, request.BirthDate,
             request.ProductionStage, request.Origin, request.BirthWeightKg, request.SireId, request.DamId,
-            request.GeneticsNotes), cancellationToken);
+            request.GeneticsNotes, request.Name, request.Markings), cancellationToken);
 
         db.Animals.Add(animal);
         await db.SaveChangesAsync(cancellationToken);
@@ -220,7 +223,7 @@ public sealed class HerdService(TecNMDbContext db)
         await ApplyAsync(animal, new AnimalFields(
             request.VisualTag, request.OfficialTag, request.BreedId, request.LotId, request.Sex, request.BirthDate,
             request.ProductionStage, request.Origin, request.BirthWeightKg, request.SireId, request.DamId,
-            request.GeneticsNotes), cancellationToken);
+            request.GeneticsNotes, request.Name, request.Markings), cancellationToken);
 
         if (animal.ExitDate is { } exitDate && animal.BirthDate > exitDate)
         {
@@ -354,7 +357,9 @@ public sealed class HerdService(TecNMDbContext db)
         decimal? BirthWeightKg,
         int? SireId,
         int? DamId,
-        string? GeneticsNotes);
+        string? GeneticsNotes,
+        string? Name,
+        string? Markings);
 
     private async Task ApplyAsync(Animal animal, AnimalFields fields, CancellationToken cancellationToken)
     {
@@ -375,6 +380,13 @@ public sealed class HerdService(TecNMDbContext db)
         if (origin is not (AnimalOrigins.BornOnRanch or AnimalOrigins.Purchased))
         {
             throw ApiException.BadRequest("El origen debe ser nacido en el rancho o comprado.");
+        }
+
+        var name = HerdRules.Clean(fields.Name);
+        var markings = HerdRules.Clean(fields.Markings);
+        if (name?.Length > 60 || markings?.Length > 255)
+        {
+            throw ApiException.BadRequest("El nombre admite hasta 60 caracteres y las señas hasta 255.");
         }
 
         var notes = HerdRules.Clean(fields.GeneticsNotes);
@@ -452,6 +464,8 @@ public sealed class HerdService(TecNMDbContext db)
 
         animal.VisualTag = visualTag;
         animal.OfficialTag = officialTag;
+        animal.Name = name;
+        animal.Markings = markings;
         animal.BreedId = fields.BreedId;
         animal.LotId = fields.LotId;
         animal.Sex = sex;
@@ -538,6 +552,8 @@ public sealed class HerdService(TecNMDbContext db)
             animal.Id,
             animal.VisualTag,
             animal.OfficialTag,
+            animal.Name,
+            animal.Markings,
             animal.SpeciesId,
             animal.Species.Name,
             animal.BreedId,

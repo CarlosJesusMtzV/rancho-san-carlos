@@ -16,6 +16,7 @@ public sealed record AnimalSummary(
     int Id,
     string VisualTag,
     string? OfficialTag,
+    string? Name,
     short SpeciesId,
     string SpeciesName,
     string BreedName,
@@ -35,6 +36,8 @@ public sealed record AnimalDetail(
     int Id,
     string VisualTag,
     string? OfficialTag,
+    string? Name,
+    string? Markings,
     short SpeciesId,
     string SpeciesName,
     int BreedId,
@@ -93,7 +96,9 @@ public sealed record CreateAnimalRequest(
     decimal? BirthWeightKg,
     int? SireId,
     int? DamId,
-    string? GeneticsNotes);
+    string? GeneticsNotes,
+    string? Name = null,
+    string? Markings = null);
 
 public sealed record UpdateAnimalRequest(
     string? VisualTag,
@@ -107,7 +112,9 @@ public sealed record UpdateAnimalRequest(
     decimal? BirthWeightKg,
     int? SireId,
     int? DamId,
-    string? GeneticsNotes);
+    string? GeneticsNotes,
+    string? Name = null,
+    string? Markings = null);
 
 public sealed record AnimalExitRequest(string? Status, DateOnly? ExitDate);
 

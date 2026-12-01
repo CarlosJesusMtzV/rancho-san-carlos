@@ -42,8 +42,8 @@ Se conservan en todas las tablas, renombradas:
 | Original | Actual | Cambio |
 | --- | --- | --- |
 | `Especie` | `species` | Catálogo fijo con `production_purpose`. |
-| `Raza` | `breeds` | El propósito es una lista fija: carne, leche o carne-leche. Se siembran 8 razas. |
-| `Animal` | `animals` | Agrega `species_id`, `origin`, `lifecycle_status`, `exit_date`; quita `peso_actual`. |
+| `Raza` | `breeds` | El propósito es una lista fija: carne, leche o carne-leche. Se siembran 12 razas. |
+| `Animal` | `animals` | Agrega `species_id`, `name` (nombre, p. ej. «La Lola»), `markings` (señas físicas), `origin`, `lifecycle_status`, `exit_date`; quita `peso_actual`. |
 | `LoteAnimal` | `animal_lots` |  |
 | `RegistroGenetico` | `animals` (`sire_id`, `dam_id`, `genetics_notes`) | Fusionada: era 1 a 1 con Animal. |
 | `Empadre` | `breeding_seasons` | Un semental con un grupo de hembras en un periodo; no se ve la monta exacta, se registra cuándo entró el semental. |
@@ -124,7 +124,7 @@ Los de retiro usan `fn_withdrawal_allowed_from(animal, 'milk' \| 'meat', fecha)`
 
 ## Datos iniciales
 
-Solo catálogos: 2 especies, 3 tipos de insumo (Medicamento, Vacuna, Desparasitante), 4 tipos de producto, 6 productos, 3 tipos de cliente, 7 roles, 8 razas y 6 situaciones. No se cargan usuarios, animales ni datos personales.
+Solo catálogos: 2 especies, 3 tipos de insumo (Medicamento, Vacuna, Desparasitante), 4 tipos de producto, 6 productos, 3 tipos de cliente, 7 roles, 12 razas y 6 situaciones. No se cargan usuarios, animales ni datos personales. El ganado real se carga aparte y fuera de Git: ver [`docs/carga-ganado-real.md`](../docs/carga-ganado-real.md).
 
 ## Cambios a bases existentes
 
@@ -141,6 +141,7 @@ Solo catálogos: 2 especies, 3 tipos de insumo (Medicamento, Vacuna, Desparasita
 | 7 | `2026-11-16-07-acceso.sql` | Cuentas sin columna `role`, tablas `roles` y `user_roles`, los 7 roles; se detiene si ya hay cuentas |
 | 8 | `2026-11-16-08-limpieza-tablas.sql` | Quita las 7 tablas de equipo, vehículos e instalaciones y la columna `facility_id` de `animal_lots` y `supply_stock`; se detiene si alguna tiene datos |
 | 9 | `2026-11-19-09-empadre-razas-situaciones.sql` | Empadre por temporada (`breeding_seasons`, `breeding_events.start_date`), propósito de raza como lista fija, y siembra de razas y situaciones; se detiene si ya hay razas, situaciones o empadres |
+| 10 | `2026-11-30-10-nombre-senas-razas.sql` | `animals.name` y `animals.markings`; razas bovinas Charolais, Beefmaster, Angus y Cruza (sin duplicar). No borra datos |
 
 Comprobado para cada script: aplicarlo sobre una base creada con el esquema anterior deja el mismo esquema que el `database.sql` correspondiente (comparación con `pg_dump -s`).
 

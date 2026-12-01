@@ -182,7 +182,7 @@ onMounted(() => {
             :model-value="filters.lotId ? String(filters.lotId) : ''"
             @update:model-value="setFilters({ lote: $event || undefined })"
           />
-          <UiField v-model="searchText" label="Buscar arete" type="search" placeholder="Ej. SC-BEC" autocomplete="off" />
+          <UiField v-model="searchText" label="Buscar arete o nombre" type="search" placeholder="Ej. SC-BEC o La Lola" autocomplete="off" />
           <UiButton type="submit" variant="secondary">Buscar</UiButton>
         </form>
 
@@ -196,6 +196,7 @@ onMounted(() => {
           <UiTable label="Animales del hato" :columns="columns" :rows="page.items" :aria-busy="loading || undefined">
             <template #cell-visualTag="{ row }">
               <RouterLink class="panel-link" :to="{ name: 'herd-animal', params: { id: row.id } }">{{ row.visualTag }}</RouterLink>
+              <span v-if="row.name" class="panel-muted"> · {{ row.name }}</span>
             </template>
             <template #cell-speciesName="{ row }"><SpeciesTag :species-id="row.speciesId" /></template>
             <template #cell-sex="{ row }">{{ sexLabels[row.sex] }}</template>

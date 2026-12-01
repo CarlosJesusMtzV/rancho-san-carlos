@@ -128,7 +128,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <UiBasePage fluid :title="animal ? `Arete ${animal.visualTag}` : 'Ficha del animal'">
+  <UiBasePage fluid :title="animal ? `Arete ${animal.visualTag}${animal.name ? ` · ${animal.name}` : ''}` : 'Ficha del animal'">
     <template #actions>
       <div class="panel-toolbar">
         <RouterLink class="btn secondary" :to="{ name: 'herd' }">Volver al hato</RouterLink>
@@ -156,6 +156,8 @@ onMounted(async () => {
           <div><dt>Etapa</dt><dd>{{ stageLabel(animal.productionStage) }}</dd></div>
           <div><dt>Estado</dt><dd><LifecycleBadge :status="animal.lifecycleStatus" /></dd></div>
           <div><dt>Arete oficial</dt><dd>{{ animal.officialTag ?? '—' }}</dd></div>
+          <div><dt>Nombre</dt><dd>{{ animal.name ?? '—' }}</dd></div>
+          <div class="panel-span"><dt>Señas</dt><dd>{{ animal.markings ?? '—' }}</dd></div>
           <div><dt>Situación</dt><dd>{{ animal.lotCode ?? '—' }}</dd></div>
           <div><dt>Nacimiento</dt><dd>{{ formatDate(animal.birthDate) }}</dd></div>
           <div><dt>Edad</dt><dd>{{ formatAge(animal.ageMonths) }}</dd></div>

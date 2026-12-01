@@ -25,6 +25,8 @@ const form = reactive({
   speciesId: '1' as '1' | '2',
   visualTag: '',
   officialTag: '',
+  name: '',
+  markings: '',
   sex: '' as Sex | '',
   breedId: '',
   lotId: '',
@@ -106,6 +108,8 @@ async function load(): Promise<void> {
         speciesId: String(animal.speciesId),
         visualTag: animal.visualTag,
         officialTag: animal.officialTag ?? '',
+        name: animal.name ?? '',
+        markings: animal.markings ?? '',
         sex: animal.sex,
         breedId: String(animal.breedId),
         lotId: animal.lotId ? String(animal.lotId) : '',
@@ -140,6 +144,8 @@ async function save(): Promise<void> {
   const input: AnimalInput = {
     visualTag: form.visualTag.trim(),
     officialTag: optional(form.officialTag),
+    name: optional(form.name),
+    markings: optional(form.markings),
     breedId: Number(form.breedId),
     lotId: optionalNumber(form.lotId),
     sex: form.sex,
@@ -194,6 +200,8 @@ onMounted(load)
           </fieldset>
           <UiField v-model="form.visualTag" label="Arete visual *" maxlength="30" autocomplete="off" hint="Se guarda en mayúsculas." required />
           <UiField v-model="form.officialTag" label="Arete oficial" maxlength="30" autocomplete="off" />
+          <UiField v-model="form.name" label="Nombre" maxlength="60" autocomplete="off" placeholder="Ej. La Lola" />
+          <UiField v-model="form.markings" label="Señas físicas" maxlength="255" autocomplete="off" placeholder="Ej. Colorada retinta, cola blanca" />
           <UiField v-model="form.sex" as="select" label="Sexo *" :options="sexOptions" required />
           <UiField v-model="form.breedId" as="select" label="Raza *" :options="breedOptions" required />
           <UiField v-model="form.lotId" as="select" label="Situación" :options="lotOptions" />

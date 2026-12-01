@@ -47,4 +47,5 @@ Página pública en `/`, fuera de `MainLayout`: tiene encabezado y pie propios. 
 3. Agregar rueda de 4.5 kg y pieza de asadero de 500 g da un total de $620 MXN.
 4. Buscar un código inexistente muestra «Registro no encontrado» y el texto escrito aparece tal cual, sin ejecutarse.
 5. Sin desbordamiento horizontal a 375 px y a 1366 px, en tema claro y oscuro.
-6. Compila con `npm --prefix frontend run build`.
+6. En tema claro el cintillo, la portada, los pilares y el pie son claros (variables `--lp-band-*`); en oscuro, oscuros. Los textos pequeños en ocre usan `--lp-band-accent` para pasar contraste AA.
+7. Compila con `npm --prefix frontend run build`.

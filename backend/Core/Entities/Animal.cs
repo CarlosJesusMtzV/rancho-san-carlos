@@ -5,6 +5,8 @@ public sealed class Animal : AuditableEntity
     public int Id { get; set; }
     public string VisualTag { get; set; } = string.Empty;
     public string? OfficialTag { get; set; }
+    public string? Name { get; set; }
+    public string? Markings { get; set; }
     public short SpeciesId { get; set; }
     public int BreedId { get; set; }
     public int? LotId { get; set; }

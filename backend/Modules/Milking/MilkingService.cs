@@ -23,15 +23,18 @@ public sealed class MilkingService(TecNMDbContext db)
                 animal.Id,
                 animal.VisualTag,
                 animal.ProductionStage,
-                LotCode = animal.Lot != null ? animal.Lot.Code : null,
+                animal.Name,
+                LotCode = animal.Lot != null ? animal.Lot.Description ?? animal.Lot.Code : null,
             })
             .ToListAsync(cancellationToken);
 
-        var withdrawals = await MilkWithdrawalsAsync(goats.Select(goat => goat.Id).ToList(), day, cancellationToken);
+        var ids = goats.Select(goat => goat.Id).ToList();
+        var withdrawals = await MilkWithdrawalsAsync(ids, day, cancellationToken);
+        var births = await LastBirthsAsync(ids, day, cancellationToken);
         return goats.Select(goat =>
             {
-                DateOnly? allowedFrom = withdrawals.TryGetValue(goat.Id, out var until) ? until : null;
-                return new MilkingGoat(goat.Id, goat.VisualTag, goat.ProductionStage, goat.LotCode, allowedFrom is null, allowedFrom);
+                var (allowedFrom, reason) = Block(goat.Id, day, withdrawals, births);
+                return new MilkingGoat(goat.Id, goat.VisualTag, goat.ProductionStage, goat.LotCode, reason is null, allowedFrom, reason, goat.Name);
             })
             .ToList();
     }
@@ -234,15 +237,53 @@ public sealed class MilkingService(TecNMDbContext db)
         }
 
         var withdrawals = await MilkWithdrawalsAsync(goatIds, date, cancellationToken);
+        var births = await LastBirthsAsync(goatIds, date, cancellationToken);
         var blocked = goats
-            .Where(goat => withdrawals.ContainsKey(goat.Id))
-            .Select(goat => $"{goat.VisualTag} (hasta el {withdrawals[goat.Id]:dd/MM/yyyy})")
+            .Select(goat => (goat.VisualTag, Block(goat.Id, date, withdrawals, births).Reason))
+            .Where(item => item.Reason is not null)
+            .Select(item => $"{item.VisualTag} ({item.Reason})")
             .ToList();
         if (blocked.Count > 0)
         {
-            throw ApiException.Unprocessable($"Con retiro de leche: {string.Join(", ", blocked)}.");
+            throw ApiException.Unprocessable($"No se pueden ordeñar: {string.Join("; ", blocked)}.");
         }
     }
+
+    /// <summary>Días de calostro después del parto: esa leche es para las crías.</summary>
+    public const int ColostrumDays = 4;
+
+    /// <summary>
+    /// Reglas de ordeña: retiro de leche por medicamento; sin parto registrado (cabrilla) no da leche;
+    /// en los primeros <see cref="ColostrumDays"/> días después del parto hay calostro.
+    /// El periodo seco (60 días antes del parto) no se puede saber porque no se registra la preñez.
+    /// </summary>
+    private static (DateOnly? AllowedFrom, string? Reason) Block(
+        int goatId, DateOnly date, Dictionary<int, DateOnly> withdrawals, Dictionary<int, DateOnly> lastBirths)
+    {
+        if (!lastBirths.TryGetValue(goatId, out var birth))
+        {
+            return (null, "sin parto registrado: aún no da leche");
+        }
+
+        var colostrumUntil = birth.AddDays(ColostrumDays);
+        if (date < colostrumUntil)
+        {
+            return (colostrumUntil, $"calostro, parió el {birth:dd/MM/yyyy}; se ordeña desde el {colostrumUntil:dd/MM/yyyy}");
+        }
+
+        return withdrawals.TryGetValue(goatId, out var until)
+            ? (until, $"retiro de leche hasta el {until:dd/MM/yyyy}")
+            : (null, null);
+    }
+
+    /// <summary>Fecha del último parto de cada cabra en o antes de la fecha indicada.</summary>
+    private async Task<Dictionary<int, DateOnly>> LastBirthsAsync(IReadOnlyCollection<int> goatIds, DateOnly date, CancellationToken cancellationToken) =>
+        (await db.BirthEvents.AsNoTracking()
+            .Where(birth => goatIds.Contains(birth.DamId) && birth.BirthDate <= date)
+            .GroupBy(birth => birth.DamId)
+            .Select(group => new { DamId = group.Key, Last = group.Max(birth => birth.BirthDate) })
+            .ToListAsync(cancellationToken))
+        .ToDictionary(item => item.DamId, item => item.Last);
 
     /// <summary>
     /// Primer día en que la leche de cada cabra puede usarse, si en la fecha indicada sigue en retiro.

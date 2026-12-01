@@ -14,6 +14,9 @@ Fuera de alcance: litros por cabra, calidad de la leche, elaboración del queso 
 | O2 | Total de litros mayor que 0 y hasta 2,000, con dos decimales como máximo. | 422 |
 | O3 | Al menos una cabra y sin repetidas. | 400 |
 | O4 | Solo cabras hembra activas y sin retiro de leche en la fecha de la ordeña. El servicio lo valida con mensaje claro y la base lo garantiza (`tg_milk_records_check`). | 422 |
+| O4b | Solo cabras que ya parieron: sin parto registrado en o antes de la fecha (cabrilla) no dan leche. | 422 |
+| O4c | Calostro: no se ordeña en los 4 días siguientes al último parto; se ordeña desde la fecha del parto + 4 días. La leche de esos días es para las crías. | 422 |
+| O4d | El periodo seco (60 días antes del parto) no lo valida el sistema porque no se registra la preñez: lo decide el encargado dejando de marcar a la cabra. | — |
 | O5 | El código del lote es `LL-AAAAMMDD` y se genera solo. | — |
 | O6 | Editar una ordeña permite cambiar total, notas y cabras; la lista de cabras se reemplaza (borrado lógico de las que salen). | 400 / 404 / 422 |
 | O7 | Borrar una ordeña es borrado lógico de la ordeña y sus cabras; libera la fecha. | 404 |
@@ -38,7 +41,7 @@ Base `/api/milking`. Errores con el formato común de [`herd.spec.md`](../../Her
 ### Contratos
 
 ```ts
-MilkingGoat { animalId, visualTag, productionStage | null, lotCode | null, canBeMilked, milkAllowedFrom | null }
+MilkingGoat { animalId, visualTag, name | null, productionStage | null, lotCode | null, canBeMilked, milkAllowedFrom | null, blockReason | null }
 MilkDaySummary { id, code, collectionDate, totalLiters, goatCount, litersPerGoat, notes | null }
 MilkDayDetail extends MilkDaySummary {
   goats: { animalId, visualTag }[],
@@ -67,6 +70,7 @@ UpdateMilkDay { totalLiters, goatIds: number[], notes? }
 2. Registrar la ordeña de hoy con 3 cabras y 7.5 litros responde 201 con código `LL-AAAAMMDD` y 2.5 litros por cabra.
 3. Una segunda ordeña el mismo día responde 409.
 4. Incluir una cabra con retiro de leche responde 422 con su arete y no crea nada.
+4b. Una cabra sin parto registrado y otra que parió ayer aparecen con `canBeMilked = false` y `blockReason` («sin parto registrado…», «calostro…»); la de ayer se libera al 4.º día. Incluirlas en una ordeña responde 422 con ambos aretes.
 5. Editar la ordeña quitando una cabra deja 2 y recalcula los litros por cabra.
 6. Borrar la ordeña permite registrar otra ese día.
 7. `GET /summary` suma litros y promedia por día en los periodos.

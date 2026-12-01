@@ -5,6 +5,9 @@ export interface MilkingGoat {
   lotCode: string | null
   canBeMilked: boolean
   milkAllowedFrom: string | null
+  /** Por qué no se puede ordeñar: retiro, calostro o sin parto registrado. */
+  blockReason?: string | null
+  name?: string | null
 }
 
 export interface MilkDaySummary {

@@ -11,7 +11,7 @@ Pantallas del módulo Ordeña como rutas hijas de `/panel`. Consumen la API de [
 
 ## Flujos
 
-1. **Registrar.** Fecha (hoy por omisión), total de litros, notas y cabras. Al elegir la fecha se marcan todas las cabras que se pueden ordeñar ese día; las que tienen retiro de leche aparecen deshabilitadas con la fecha en que se liberan. Se muestra el promedio por cabra antes de guardar.
+1. **Registrar.** Fecha (hoy por omisión), total de litros, notas y cabras. Al elegir la fecha se marcan todas las cabras que se pueden ordeñar ese día; las que no se pueden ordeñar aparecen al final, deshabilitadas y con el motivo: sin parto registrado (cabrilla), calostro (4 días después del parto, con la fecha desde la que se ordeña) o retiro de leche con su fecha de liberación. Se muestra el promedio por cabra antes de guardar.
 2. **Día ya registrado.** Si la fecha ya tiene ordeña, el formulario se sustituye por un aviso con enlace para editarla.
 3. **Editar.** Total, notas y cabras; la fecha queda fija. Las cabras ya ordeñadas se muestran aunque después hayan salido del hato.
 4. **Eliminar.** Con confirmación; deja libre el día.

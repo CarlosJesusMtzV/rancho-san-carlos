@@ -1,6 +1,7 @@
 namespace TecNM.Api.Modules.Milking;
 
-public sealed record MilkingGoat(int AnimalId, string VisualTag, string? ProductionStage, string? LotCode, bool CanBeMilked, DateOnly? MilkAllowedFrom);
+/// <summary>Cabra para la ordeña. Si no se puede ordeñar, BlockReason dice por qué (retiro, calostro o sin parto).</summary>
+public sealed record MilkingGoat(int AnimalId, string VisualTag, string? ProductionStage, string? LotCode, bool CanBeMilked, DateOnly? MilkAllowedFrom, string? BlockReason = null, string? Name = null);
 
 public sealed record MilkDaySummary(int Id, string Code, DateOnly CollectionDate, decimal TotalLiters, int GoatCount, decimal LitersPerGoat, string? Notes);
 

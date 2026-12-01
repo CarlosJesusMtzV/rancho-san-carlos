@@ -80,7 +80,7 @@ docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1
 
 La migración 08 quita 7 tablas que no se usaban (equipo, vehículos e instalaciones) y se detiene si alguna tiene datos. La migración 09 cambia la monta por empadre, fija el propósito de la raza y siembra razas y situaciones; se detiene si ya hay razas, situaciones o empadres. La migración 10 agrega nombre y señas al animal y las razas Charolais, Beefmaster, Angus y Cruza. La migración 11 quita el empadre y el diagnóstico de preñez (conserva el padre de los partos ya registrados) y agrega la casilla de semental.
 
-Para cargar el ganado real del rancho sigue [`docs/carga-ganado-real.md`](carga-ganado-real.md).
+Para cargar el ganado real del rancho y las cabras de ejemplo sigue [`docs/carga-ganado-real.md`](carga-ganado-real.md).
 
 Después de la migración 07 vuelve a correr `python scripts/setup-dev.py` con tu mismo `--project-name`: reconstruye la API, genera la contraseña temporal del dueño y la muestra al final.
 
@@ -118,7 +118,7 @@ Después crea un repositorio vacío en GitHub y sigue las instrucciones de «pus
 2. El módulo **Hato** ya está hecho: con Docker abre https://localhost:5173/panel/hato, las razas ya vienen cargadas en «Razas y situaciones»; registra los animales. Sin Docker las pantallas cargan pero muestran que no hay conexión con la API.
 3. **Sanidad** también: en https://localhost:5173/panel/sanidad registra primero los medicamentos; la visita del veterinario se registra en un solo formulario junto con lo que atendió.
 4. **Reproducción** en https://localhost:5173/panel/reproduccion: los partos. Para elegir al padre, marca antes al macho como «Es semental» en su ficha.
-5. **Ordeña** en https://localhost:5173/panel/ordena: una ordeña al día con el total de litros y las cabras ordeñadas; las que tienen retiro de leche no se pueden marcar.
+5. **Ordeña** en https://localhost:5173/panel/ordena: una ordeña al día con el total de litros y las cabras ordeñadas. No se pueden marcar las cabras sin parto registrado (cabrillas), las que parieron hace menos de 4 días (calostro) ni las que tienen retiro de leche; las de etapa «Seca» no se marcan solas.
 6. **Quesería** en https://localhost:5173/panel/queseria: tandas de canasta y panela con la leche de una ordeña, compras de asadero (de proveedor, leche de vaca), mermas y existencias con caducidad.
 7. **Matanza de cabritos** en https://localhost:5173/panel/matanza: jornadas en rastro o con matancero, peso vivo y en canal de cada cabrito y canales por vender.
 8. **Ventas** en https://localhost:5173/panel/ventas: clientes, ventas en el momento y encargos de queso, ganado en pie y canal por kilo; cobro al entregar y factura opcional.

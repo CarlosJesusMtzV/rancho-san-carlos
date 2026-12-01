@@ -52,12 +52,13 @@ async function load(): Promise<void> {
   }
 }
 
-// Al cambiar la fecha se recalculan las cabras disponibles y se marcan todas las que se pueden ordeñar.
+// Al cambiar la fecha se recalculan las cabras disponibles y se marcan las que se pueden ordeñar,
+// salvo las que están en etapa «Seca» (periodo seco antes del parto): esas se marcan a mano si hace falta.
 async function loadGoats(): Promise<void> {
   loadingGoats.value = true
   try {
     goats.value = await listGoats(form.date)
-    form.goatIds = goats.value.filter((goat) => goat.canBeMilked).map((goat) => goat.animalId)
+    form.goatIds = goats.value.filter((goat) => goat.canBeMilked && goat.productionStage !== 'dry_doe').map((goat) => goat.animalId)
   } catch (cause) {
     saveError.value = getApiErrorMessage(cause)
   } finally {

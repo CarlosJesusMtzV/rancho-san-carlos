@@ -8,6 +8,13 @@ const props = defineProps<{ goats: MilkingGoat[]; date: string }>()
 const selected = defineModel<number[]>({ required: true })
 
 const available = computed(() => props.goats.filter((goat) => goat.canBeMilked))
+// Primero las que se pueden ordeñar, luego las secas y al final las bloqueadas.
+const isDry = (goat: MilkingGoat) => goat.productionStage === 'dry_doe'
+const ordered = computed(() => [
+  ...available.value.filter((goat) => !isDry(goat)),
+  ...available.value.filter(isDry),
+  ...props.goats.filter((goat) => !goat.canBeMilked),
+])
 const allSelected = computed(() => available.value.length > 0 && available.value.every((goat) => selected.value.includes(goat.animalId)))
 
 function toggle(id: number, checked: boolean): void {
@@ -29,7 +36,7 @@ function toggleAll(): void {
     </div>
     <p v-if="goats.length === 0" class="panel-muted">No hay cabras hembra activas en el hato.</p>
     <div v-else class="mk-list" role="group" aria-label="Cabras ordeñadas">
-      <label v-for="goat in goats" :key="goat.animalId" class="mk-goat" :class="{ 'mk-goat--blocked': !goat.canBeMilked }">
+      <label v-for="goat in ordered" :key="goat.animalId" class="mk-goat" :class="{ 'mk-goat--blocked': !goat.canBeMilked }">
         <input
           type="checkbox"
           :checked="selected.includes(goat.animalId)"
@@ -37,14 +44,15 @@ function toggleAll(): void {
           @change="toggle(goat.animalId, ($event.target as HTMLInputElement).checked)"
         />
         <span>
-          <strong>{{ goat.visualTag }}</strong>
-          <span v-if="!goat.canBeMilked" class="mk-blocked"> · retiro de leche hasta el {{ formatDate(goat.milkAllowedFrom) }}</span>
+          <strong>{{ goat.visualTag }}</strong><template v-if="goat.name">&nbsp;{{ goat.name }}</template>
+          <span v-if="!goat.canBeMilked" class="mk-blocked"> · {{ goat.blockReason ?? `retiro de leche hasta el ${formatDate(goat.milkAllowedFrom)}` }}</span>
+          <span v-else-if="goat.productionStage === 'dry_doe'" class="panel-muted"> · seca (no se marca sola)</span>
           <span v-else-if="goat.lotCode" class="panel-muted"> · {{ goat.lotCode }}</span>
         </span>
       </label>
     </div>
     <p v-if="goats.some((goat) => !goat.canBeMilked)" class="panel-muted">
-      Las cabras con retiro de leche no se pueden marcar para el {{ formatDate(date) }}: su leche no va a quesería.
+      No se pueden marcar para el {{ formatDate(date) }} las cabras sin parto registrado (aún no dan leche), en sus primeros 4 días de calostro o con retiro de leche.
     </p>
   </div>
 </template>

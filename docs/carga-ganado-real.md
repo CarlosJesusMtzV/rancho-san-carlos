@@ -1,10 +1,10 @@
 # Carga del ganado real
 
-El ganado bovino real del rancho vive en el Excel que lleva el rancho («B.D.D. San Carlos»). Este proyecto **no** guarda esos datos en Git: el script del repositorio genera un SQL de carga que se queda en `datos-privados/`, una carpeta que Git ignora.
+El ganado real del rancho (bovinos y cabras) vive en el Excel que lleva el rancho («B.D.D. San Carlos»). Este proyecto **no** guarda esos datos en Git: el script del repositorio genera un SQL de carga que se queda en `datos-privados/`, una carpeta que Git ignora.
 
 ## Qué se carga
 
-De las hojas «Base De Datos S.C.» y «BAJAS S.C.», solo bovinos:
+De las hojas «Base De Datos S.C.» y «BAJAS S.C.». Bovinos:
 
 | Del Excel | En el sistema |
 | --- | --- |
@@ -22,6 +22,21 @@ De las hojas «Base De Datos S.C.» y «BAJAS S.C.», solo bovinos:
 | Baja por venta o exportación | Vendido, con su fecha de baja |
 | Baja «Perdida» | Muerto; las señas dicen «Se extravió» |
 | Inactivo sin fila en BAJAS | Vendido con fecha del corte (3-nov-2026); las señas dicen que es aproximada |
+
+Cabras (22: 21 activas y El Melón de baja):
+
+| Del Excel | En el sistema |
+| --- | --- |
+| Sin arete («S/N») | Arete provisional `SA-C01`…`SA-C22` |
+| Raza | Saanen, Toggenburg, Alpina (Francesa o Americana), Boer, Granadina o Criolla; Granadina y Criolla se agregan al catálogo si faltan |
+| «Hija de la …» | Madre, si hay una cabra con ese nombre (La Lepa de La Bragada y La Borrada de La Alpina Mocha) |
+| «Semental» | Casilla «Es semental» (activos: El Cuernudo y El Lencho) |
+| «Lechera» | Etapa «En ordeña»; las demás adultas, «Seca» |
+| «Compró» o «Llegó de» | Origen comprado |
+
+Partos: por cada cría ligada a su madre y con fecha de nacimiento se registra un parto (gemelos de la misma madre y fecha en uno solo), sin padre. Hoy son 103: 101 de vacas y 2 de cabras.
+
+**Ordeña:** el sistema solo deja ordeñar cabras con un parto registrado. De las cabras reales solo La Bragada y La Alpina Mocha tienen uno; para ordeñar a las demás, registra su último parto en **Reproducción → Registrar parto**.
 
 No se cargan nombres de compradores ni de quien pagó con un animal, ni la ubicación (casi todo está en Norias). Se omite un registro sin sexo.
 
@@ -52,7 +67,32 @@ Get-Content datos-privados/ganado-real.sql -Raw | docker compose exec -T db psql
 
 La carga es todo o nada. Se detiene sin cambiar nada si faltan las migraciones 10 y 11 o si alguno de esos aretes ya existe (por ejemplo, si ya se cargó antes).
 
+## Cabras de ejemplo (opcional)
+
+Para probar partos y ordeña con más animales hay datos **de ejemplo, no reales**, con aretes `EJ-`:
+
+- 2 sementales (Capitán, alpino, y Moro, nubio) y 63 cabras Alpinas y Nubias.
+- 20 paridas en las últimas semanas con 28 cabritos; padre: el semental de su raza.
+- 25 adultas preñadas y secas: sus cabritos del año pasado se vendieron y dejaron de ordeñarse 60 días antes del parto esperado (anotado en sus señas).
+- 18 cabrillas de 7 a 11 meses, sin parto: no se ordeñan.
+- Ordeñas de los últimos 60 días solo con las cabras que se podían ordeñar cada día (sin calostro ni periodo seco): Alpina unos 2.5 L y Nubia unos 1.8 L al día.
+
+Las fechas son relativas al día en que se genera el archivo:
+
+```bash
+python scripts/generar_ejemplo_cabras.py datos-privados/ejemplo-cabras.sql
+```
+
+Se carga igual que el ganado real, después de él:
+
+```powershell
+Get-Content datos-privados/ejemplo-cabras.sql -Raw | docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1
+```
+
+Se detiene sin cambiar nada si ya hay aretes `EJ-` o si ya hay ordeñas en esos 60 días.
+
 ## Después de cargar
 
-- Corrige en el panel los aretes `SA-…` cuando el animal tenga arete.
+- Corrige en el panel los aretes `SA-…` y `SA-C…` cuando el animal tenga arete.
+- Registra el último parto de cada cabra lechera real para poder ordeñarla.
 - Las bajas con fecha aproximada dicen en sus señas que la fecha es del corte; corrígela si se conoce.

@@ -23,6 +23,7 @@ Sistema de gestión del negocio familiar en Castaños, Coahuila. Sustituye por c
 | R8 | Solo se sacrifican cabritos; nunca bovinos. Sin despiece: la canal se vende entera. | Llave compuesta y `ck_kid_slaughters_goats_only` |
 | R9 | Un animal inactivo lleva fecha de salida; un cabrito sacrificado queda `slaughtered`. | `ck_animals_exit`; el estado lo actualiza el servicio de matanza |
 | R10 | No se ordeña una cabra con retiro de leche vigente ni una que ya salió del hato. Una ordeña por día. | `tg_milk_records_check`, `uq_milk_lots_collection_date_active` |
+| R10b | Solo se ordeña una cabra que ya parió (parto registrado) y desde 4 días después del parto (antes es calostro, para las crías). El periodo seco de 60 días antes del parto no se valida: no se registra la preñez. | `MilkingService` (regla O4b–O4d de Ordeña) |
 | R11 | No se sacrifica un cabrito con retiro de carne vigente, ni uno que ya salió del hato o antes de nacer; cada cabrito una sola vez. | `tg_kid_slaughters_check`, `uq_kid_slaughters_animal_active` |
 | R12 | Un animal en pie con retiro de carne vigente no se vende, ni un cabrito apartado se sacrifica. | `tg_order_items_check`, `tg_kid_slaughters_check` |
 | R13 | Una tanda solo produce quesos propios (`cheese`) y una compra solo es de queso de reventa (`resale`); las piezas van en números enteros. | `tg_cheese_batch_outputs_check`, `tg_cheese_purchases_check` |

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Genera un SQL de carga con el ganado bovino real a partir del Excel del rancho.
+"""Genera un SQL de carga con el ganado real (bovinos y cabras) a partir del Excel del rancho.
 
 Lee las hojas «Base De Datos S.C.» y «BAJAS S.C.» del libro que lleva el rancho y
-escribe un archivo .sql que da de alta los bovinos (activos y bajas) con su raza,
-nombre, señas, fecha de nacimiento, etapa, origen, baja y madre.
+escribe un archivo .sql que da de alta los bovinos y las cabras (activos y bajas) con
+su raza, nombre, señas, fecha de nacimiento, etapa, origen, baja y madre. Con cada
+cría ligada a su madre y con fecha de nacimiento registra el parto (los gemelos de
+la misma madre y fecha van en un solo parto); el padre queda sin indicar.
 
 El SQL resultante contiene datos reales del negocio: se guarda en datos-privados/
 (ignorada por Git) y NO se sube al repositorio. Ver docs/carga-ganado-real.md.
@@ -32,6 +34,12 @@ except ImportError:  # pragma: no cover - mensaje para quien lo ejecuta
 BASE_SHEET = 'Base De Datos S.C.'
 BAJAS_SHEET = 'BAJAS S.C.'
 CUTOFF = dt.date(2026, 11, 3)  # fecha del corte del Excel; se usa para bajas sin fecha
+GOAT_BREEDS = {
+    'SAANEN': 'Saanen', 'TOGGENBURG': 'Toggenburg', 'ALPINA': 'Alpina', 'ALPINA FRANCES': 'Alpina',
+    'ALPINA AMERICA': 'Alpina', 'BOER': 'Boer', 'NUBIA': 'Nubia', 'GRANADINA': 'Granadina', 'CRIOLLO': 'Criolla',
+}
+# Razas de cabra del Excel que no vienen en el catálogo inicial: se agregan si faltan.
+EXTRA_GOAT_BREEDS = {'Granadina': 'milk', 'Criolla': 'meat_milk'}
 BREEDS = {
     'CRUZA': 'Cruza', 'LIMOUSIN': 'Limousin', 'BEFFMASTER': 'Beefmaster', 'BEEFMASTER': 'Beefmaster',
     'CHAROLAIS': 'Charolais', 'CHARBRAY': 'Charbray', 'ANGUS': 'Angus', 'SIMMENTAL': 'Simmental',
@@ -48,6 +56,7 @@ SCRUB = [
 @dataclass
 class Animal:
     cons: int
+    species: int
     visual_tag: str
     official_tag: str | None
     name: str | None
@@ -130,8 +139,15 @@ def months_between(start: dt.date, end: dt.date) -> int:
 
 def build(path: str, today: dt.date) -> tuple[list[Animal], list[str]]:
     workbook = openpyxl.load_workbook(path, data_only=True, read_only=True)
-    base = [r for r in find_rows(workbook, BASE_SHEET) if r[3] == 'BOVINO']
+    rows = find_rows(workbook, BASE_SHEET)
+    base = [r for r in rows if r[3] == 'BOVINO']
     exits = {r[1]: r for r in find_rows(workbook, BAJAS_SHEET) if r[3] == 'BOVINO'}
+    cattle, report = build_cattle(base, exits, today)
+    goats, goat_report = build_goats([r for r in rows if r[3] == 'CAPRINO'], today)
+    return cattle + goats, report + goat_report
+
+
+def build_cattle(base, exits, today: dt.date) -> tuple[list[Animal], list[str]]:
     report: list[str] = []
     animals: list[Animal] = []
     provisional = 0
@@ -149,7 +165,7 @@ def build(path: str, today: dt.date) -> tuple[list[Animal], list[str]]:
             provisional += 1
             visual, official = f'SA-{provisional:03d}', None
         animal = Animal(
-            cons=cons, visual_tag=visual, official_tag=official,
+            cons=cons, species=1, visual_tag=visual, official_tag=official,
             name=title_name(row[11]), markings=sentence(row[12]),
             breed=BREEDS.get(str(row[6] or 'CRUZA').strip().upper(), 'Cruza'),
             sex='F' if sex_text == 'HEMBRA' else 'M', birth_date=parse_date(row[7]),
@@ -253,13 +269,100 @@ def build(path: str, today: dt.date) -> tuple[list[Animal], list[str]]:
     return animals, report
 
 
+def name_key(value: str | None) -> str:
+    return re.sub(r'^(LA|EL)\s+', '', (value or '').upper()).strip()
+
+
+def build_goats(base, today: dt.date) -> tuple[list[Animal], list[str]]:
+    """Cabras del Excel. Ninguna tiene arete: se les da uno provisional SA-C01, SA-C02…"""
+    report: list[str] = []
+    animals: list[Animal] = []
+    for row in base:
+        cons, sex_text = row[1], row[4]
+        if sex_text not in ('HEMBRA', 'MACHO'):
+            report.append(f'Cabra omitida #{cons}: sin sexo registrado.')
+            continue
+        digits = tag_digits(row[5])
+        visual = digits or f'SA-C{len(animals) + 1:02d}'
+        breed_text = re.sub(r'\s+', ' ', str(row[6] or '')).strip().upper()
+        animal = Animal(
+            cons=cons, species=2, visual_tag=visual, official_tag=digits.zfill(10) if digits else None,
+            name=title_name(row[11]), markings=sentence(row[12]),
+            breed=GOAT_BREEDS.get(breed_text, 'Criolla'),
+            sex='F' if sex_text == 'HEMBRA' else 'M', birth_date=parse_date(row[7]),
+            text=' '.join(str(v) for v in (row[11], row[12], row[14] if len(row) > 14 else None) if v).upper(),
+        )
+        if breed_text not in GOAT_BREEDS:
+            report.append(f'Cabra #{cons}: raza «{breed_text}» no reconocida, se carga como Criolla.')
+        if not digits:
+            animal.notes.append('Arete provisional: no tenía arete en el registro')
+        if 'COMPR' in animal.text or 'LLEGO DE' in animal.text:
+            animal.origin = 'purchased'
+        if row[9] == 'INACTIVO':
+            animal.lifecycle = 'sold'
+            animal.exit_date = CUTOFF
+            animal.notes.append(f'Baja sin fecha en el registro; fecha aproximada {CUTOFF:%d/%m/%Y}')
+        animals.append(animal)
+
+    # Madre: «HIJA DE LA BRAGADA» se liga si hay una cabra con ese nombre.
+    by_name = {name_key(a.name): a for a in animals if a.name}
+    for child in animals:
+        match = re.search(r'HIJ[OA] DE (?:LA |EL )?(.*)', child.text)
+        if not match:
+            continue
+        tail = match.group(1)
+        # El nombre más largo que coincide con el inicio: «ALPINA MOCHA» antes que «ALPINA».
+        candidates = [key for key in by_name if key and (tail == key or tail.startswith(key + ' ') or tail.startswith(key + ','))]
+        dam = by_name[max(candidates, key=len)] if candidates else None
+        if dam and dam is not child and dam.sex == 'F' and (
+                not dam.birth_date or not child.birth_date or dam.birth_date < child.birth_date):
+            child.dam_tag = dam.visual_tag
+
+    mothers = {a.dam_tag for a in animals if a.dam_tag}
+    for animal in animals:
+        if animal.sex == 'M':
+            age = months_between(animal.birth_date, today) if animal.birth_date else None
+            animal.stage = 'kid' if age is not None and age < 6 else 'buck'
+            animal.is_sire = 'SEMENTAL' in animal.text
+        else:
+            age = months_between(animal.birth_date, today) if animal.birth_date else None
+            if age is not None and age < 6:
+                animal.stage = 'kid'
+            elif animal.visual_tag in mothers or 'LECHERA' in animal.text:
+                animal.stage = 'milking_doe'
+            elif age is not None and age < 15:
+                animal.stage = 'doeling'
+            else:
+                animal.stage = 'dry_doe'
+        if animal.notes:
+            parts = ([animal.markings] if animal.markings else []) + animal.notes
+            animal.markings = '. '.join(parts)[:255]
+
+    report.append(f'Cabras a cargar: {len(animals)} '
+                  f'({sum(a.lifecycle == "active" for a in animals)} activas, '
+                  f'{sum(a.lifecycle != "active" for a in animals)} de baja); todas con arete provisional SA-C…; '
+                  f'{sum(1 for a in animals if a.dam_tag)} crías ligadas a su madre; sementales activos: '
+                  f'{", ".join(a.name or a.visual_tag for a in animals if a.is_sire and a.lifecycle == "active") or "ninguno"}.')
+    return animals, report
+
+
+def births_of(animals: list[Animal]) -> list[tuple[str, dt.date, int]]:
+    """Partos (madre, fecha, crías) a partir de las crías ligadas que tienen fecha de nacimiento."""
+    groups: dict[tuple[str, dt.date], int] = {}
+    for animal in animals:
+        if animal.dam_tag and animal.birth_date:
+            key = (animal.dam_tag, animal.birth_date)
+            groups[key] = groups.get(key, 0) + 1
+    return sorted((dam, day, count) for (dam, day), count in groups.items())
+
+
 def sql_text(value) -> str:
     return 'NULL' if value is None else "'" + str(value).replace("'", "''") + "'"
 
 
 def write_sql(animals: list[Animal], out_path: str, source: str) -> None:
     lines = [
-        '-- Carga del ganado bovino real de Rancho San Carlos.',
+        '-- Carga del ganado real (bovinos y cabras) de Rancho San Carlos, con sus partos.',
         f'-- Generado el {dt.date.today():%d/%m/%Y} por scripts/importar_ganado.py desde {source.split("/")[-1]}.',
         '-- CONTIENE DATOS REALES DEL NEGOCIO: no se sube a Git (datos-privados/ está ignorada).',
         '-- Uso: docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1 < datos-privados/ganado-real.sql',
@@ -277,9 +380,14 @@ def write_sql(animals: list[Animal], out_path: str, source: str) -> None:
         'END',
         '$$;',
         '',
+        '-- Razas de cabra del Excel que no vienen en el catálogo inicial.',
+        'INSERT INTO breeds (species_id, name, purpose) VALUES',
+        ',\n'.join(f"    (2, {sql_text(name)}, {sql_text(purpose)})" for name, purpose in EXTRA_GOAT_BREEDS.items()),
+        'ON CONFLICT (species_id, name) DO NOTHING;',
+        '',
         'INSERT INTO animals (visual_tag, official_tag, name, markings, species_id, breed_id, sex, is_sire, birth_date,',
         '                     production_stage, origin, lifecycle_status, exit_date)',
-        'SELECT v.visual_tag, v.official_tag, v.name, v.markings, 1, b.id, v.sex, v.is_sire::boolean, v.birth_date::date,',
+        'SELECT v.visual_tag, v.official_tag, v.name, v.markings, v.species::smallint, b.id, v.sex, v.is_sire::boolean, v.birth_date::date,',
         '       v.stage, v.origin, v.lifecycle, v.exit_date::date',
         'FROM (VALUES',
     ]
@@ -287,22 +395,22 @@ def write_sql(animals: list[Animal], out_path: str, source: str) -> None:
     for a in animals:
         values.append('    (' + ', '.join([
             sql_text(a.visual_tag), sql_text(a.official_tag), sql_text(a.name), sql_text(a.markings),
-            sql_text(a.breed), sql_text(a.sex), sql_text('true' if a.is_sire else 'false'),
+            str(a.species), sql_text(a.breed), sql_text(a.sex), sql_text('true' if a.is_sire else 'false'),
             sql_text(a.birth_date.isoformat() if a.birth_date else None),
             sql_text(a.stage), sql_text(a.origin), sql_text(a.lifecycle),
             sql_text(a.exit_date.isoformat() if a.exit_date else None),
         ]) + ')')
     lines.append(',\n'.join(values))
     lines += [
-        ') AS v(visual_tag, official_tag, name, markings, breed, sex, is_sire, birth_date, stage, origin, lifecycle, exit_date)',
-        'JOIN breeds b ON b.species_id = 1 AND b.name = v.breed;',
+        ') AS v(visual_tag, official_tag, name, markings, species, breed, sex, is_sire, birth_date, stage, origin, lifecycle, exit_date)',
+        'JOIN breeds b ON b.species_id = v.species AND b.name = v.breed;',
         '',
         'DO $$',
         'DECLARE cargados integer;',
         'BEGIN',
         '    SELECT count(*) INTO cargados FROM animals WHERE visual_tag IN (' + ', '.join(sql_text(a.visual_tag) for a in animals) + ');',
         f'    IF cargados <> {len(animals)} THEN',
-        f"        RAISE EXCEPTION 'Se esperaban {len(animals)} bovinos y se cargaron %%: revisa que existan las razas.', cargados;",
+        f"        RAISE EXCEPTION 'Se esperaban {len(animals)} animales y se cargaron %%: revisa que existan las razas.', cargados;",
         '    END IF;',
         'END',
         '$$;',
@@ -320,6 +428,24 @@ def write_sql(animals: list[Animal], out_path: str, source: str) -> None:
             'WHERE c.visual_tag = x.child;',
             '',
         ]
+    births = births_of(animals)
+    if births:
+        tags = ', '.join(sql_text(a.visual_tag) for a in animals if a.dam_tag and a.birth_date)
+        lines += [
+            '-- Partos: uno por madre y fecha de nacimiento de sus crías (gemelos juntos); padre sin indicar.',
+            'INSERT INTO birth_events (dam_id, birth_date, offspring_count)',
+            'SELECT m.id, x.birth_date::date, x.offspring::smallint',
+            'FROM (VALUES',
+            ',\n'.join(f'    ({sql_text(dam)}, {sql_text(day.isoformat())}, {count})' for dam, day, count in births),
+            ') AS x(dam, birth_date, offspring)',
+            'JOIN animals m ON m.visual_tag = x.dam;',
+            '',
+            'UPDATE animals c SET birth_event_id = b.id',
+            'FROM birth_events b',
+            'WHERE b.dam_id = c.dam_id AND b.birth_date = c.birth_date AND b.deleted_at IS NULL',
+            f'  AND c.birth_event_id IS NULL AND c.visual_tag IN ({tags});',
+            '',
+        ]
     lines += ['COMMIT;', '']
     with open(out_path, 'w', encoding='utf-8') as handle:
         handle.write('\n'.join(lines).replace('%%', '%'))
@@ -332,6 +458,9 @@ def main() -> int:
     args = parser.parse_args()
     animals, report = build(args.excel, dt.date.today())
     write_sql(animals, args.salida, args.excel)
+    births = births_of(animals)
+    report.append(f'Partos a registrar: {len(births)} ({sum(b[0].startswith("SA-C") for b in births)} de cabras), '
+                  f'{sum(b[2] for b in births)} crías; {sum(b[2] > 1 for b in births)} con gemelos.')
     print('\n'.join(report))
     print(f'SQL generado en {args.salida}')
     return 0

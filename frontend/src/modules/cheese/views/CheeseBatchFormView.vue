@@ -6,9 +6,9 @@ import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
 import { UiAlert, UiBasePage, UiButton, UiCard, UiDialog, UiField, UiLoadError, UiToast } from '../../../shared/components'
 import { addDays, formatDate, todayIso } from '../../../shared/utils/format'
-import { createBatch, deleteBatch, getBatch, getCatalog, listMilkLots, updateBatch } from '../api/cheeseApi'
+import { createBatch, deleteBatch, getBatch, getCatalog, listAvailableMilk, updateBatch } from '../api/cheeseApi'
 import { batchMaxShelfLifeDays, batchShelfLifeDays, formatQuantity, unitLabel } from '../data/labels'
-import type { AvailableMilkLot, CheeseBatch, CheeseProduct } from '../types/cheese'
+import type { AvailableMilk, CheeseBatch, CheeseProduct } from '../types/cheese'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,37 +18,60 @@ const today = todayIso()
 const editId = computed(() => (route.params.id ? Number(route.params.id) : null))
 const batch = ref<CheeseBatch | null>(null)
 const products = ref<CheeseProduct[]>([])
-const lots = ref<AvailableMilkLot[]>([])
+const milk = ref<AvailableMilk[]>([])
+const loadingMilk = ref(false)
 const loadError = ref('')
 const ready = ref(false)
 
-const form = reactive({ milkLotId: '', madeOn: '', liters: '', expiresOn: '', notes: '', quantities: {} as Record<number, string> })
+// Por cada leche disponible: si va en la tanda y cuántos litros (clave «own-3» o «purchase-5»).
+const form = reactive({
+  madeOn: today,
+  expiresOn: '',
+  notes: '',
+  use: {} as Record<string, boolean>,
+  liters: {} as Record<string, string>,
+  quantities: {} as Record<number, string>,
+})
 const saveError = ref('')
 const saving = ref(false)
 const deleteOpen = ref(false)
 const deleting = ref(false)
 const deleteError = ref('')
 
-const lot = computed(() => {
-  if (batch.value) return { id: batch.value.milkLotId, code: batch.value.milkLotCode, collectionDate: batch.value.collectionDate, totalLiters: batch.value.milkLotLiters }
-  return lots.value.find((item) => String(item.id) === form.milkLotId) ?? null
-})
-const lotOptions = computed(() => [
-  { value: '', label: 'Selecciona la ordeña' },
-  ...lots.value.map((item) => ({
-    value: String(item.id),
-    label: `${formatDate(item.collectionDate)} · ${item.totalLiters} L · ${item.goatCount} ${item.goatCount === 1 ? 'cabra' : 'cabras'}`,
-  })),
-])
+const keyOf = (item: { source: string; id: number }) => `${item.source}-${item.id}`
+const chosen = computed(() => milk.value.filter((item) => form.use[keyOf(item)]))
+const totalLiters = computed(() => chosen.value.reduce((sum, item) => sum + (Number(form.liters[keyOf(item)]) || 0), 0))
+const ownLiters = computed(() => chosen.value.filter((item) => item.source === 'own').reduce((sum, item) => sum + (Number(form.liters[keyOf(item)]) || 0), 0))
+const milkLabel = (item: AvailableMilk) =>
+  item.source === 'own'
+    ? `Ordeña del ${formatDate(item.date)} · ${item.goatCount} ${item.goatCount === 1 ? 'cabra' : 'cabras'}`
+    : `Leche comprada a ${item.supplierName} · ${formatDate(item.date)}`
+const litersFormat = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 })
+const liters = (value: number) => `${litersFormat.format(value)} L`
 const maxExpires = computed(() => (form.madeOn ? addDays(form.madeOn, batchMaxShelfLifeDays) : ''))
 const consumed = (productId: number) => batch.value?.outputs.find((output) => output.productId === productId)?.consumed ?? 0
 
-// Al elegir la ordeña se sugieren su fecha y sus litros.
-watch(() => form.milkLotId, () => {
-  const selected = lots.value.find((item) => String(item.id) === form.milkLotId)
-  if (!selected || batch.value) return
-  form.madeOn = selected.collectionDate
-  form.liters = String(selected.totalLiters)
+// Al cambiar la fecha se buscan la leche de ese día y de hasta 2 días antes; se marca toda la que queda.
+async function loadMilk(): Promise<void> {
+  if (!form.madeOn) return
+  loadingMilk.value = true
+  try {
+    milk.value = await listAvailableMilk(form.madeOn, batch.value?.id)
+    const current = new Map((batch.value?.milk ?? []).map((item) => [`${item.source}-${item.sourceId}`, item.liters]))
+    // Desde una ordeña (?ordena=) solo viene marcada esa; si no, toda la leche disponible.
+    const fromLot = Number(route.query.ordena) || null
+    const preselect = (item: AvailableMilk) => (batch.value ? current.has(keyOf(item)) : fromLot ? item.source === 'own' && item.id === fromLot : true)
+    form.use = Object.fromEntries(milk.value.map((item) => [keyOf(item), preselect(item)]))
+    form.liters = Object.fromEntries(milk.value.map((item) => [keyOf(item), String(current.get(keyOf(item)) ?? item.availableLiters)]))
+  } catch (cause) {
+    saveError.value = getApiErrorMessage(cause)
+  } finally {
+    loadingMilk.value = false
+  }
+}
+
+watch(() => form.madeOn, () => {
+  if (ready.value && !batch.value) void loadMilk()
 })
 
 // La caducidad sigue a la elaboración (7 días) mientras no se haya cambiado a mano.
@@ -61,7 +84,7 @@ watch(() => form.madeOn, (madeOn, previous) => {
 
 function fill(detail: CheeseBatch): void {
   batch.value = detail
-  Object.assign(form, { milkLotId: String(detail.milkLotId), madeOn: detail.madeOn, liters: String(detail.litersUsed), expiresOn: detail.expiresOn, notes: detail.notes ?? '' })
+  Object.assign(form, { madeOn: detail.madeOn, expiresOn: detail.expiresOn, notes: detail.notes ?? '' })
   form.quantities = Object.fromEntries(products.value.map((product) => {
     const output = detail.outputs.find((item) => item.productId === product.id)
     return [product.id, output ? String(output.quantity) : '']
@@ -76,11 +99,10 @@ async function load(): Promise<void> {
     form.quantities = Object.fromEntries(catalog.ownCheeses.map((product) => [product.id, '']))
     if (editId.value) {
       fill(await getBatch(editId.value))
-    } else {
-      lots.value = await listMilkLots()
-      const preselected = lots.value.find((item) => item.id === Number(route.query.ordena)) ?? (lots.value.length === 1 ? lots.value[0] : null)
-      if (preselected) form.milkLotId = String(preselected.id)
+    } else if (typeof route.query.fecha === 'string') {
+      form.madeOn = route.query.fecha
     }
+    await loadMilk()
     ready.value = true
   } catch (cause) {
     loadError.value = getApiErrorMessage(cause)
@@ -88,11 +110,13 @@ async function load(): Promise<void> {
 }
 
 function validate(): string {
-  if (!lot.value) return 'Elige la ordeña de la que sale la tanda.'
   if (!form.madeOn) return 'Indica la fecha de elaboración.'
-  const liters = Number(form.liters)
-  if (!(liters > 0)) return 'Indica los litros de leche usados.'
-  if (liters > lot.value.totalLiters) return `La ordeña juntó ${lot.value.totalLiters} L; la tanda no puede usar más.`
+  if (chosen.value.length === 0) return 'Marca la leche de la tanda: una ordeña o una compra de leche.'
+  for (const item of chosen.value) {
+    const value = Number(form.liters[keyOf(item)])
+    if (!(value > 0)) return `Indica los litros de ${milkLabel(item).toLowerCase()}.`
+    if (value > item.availableLiters) return `De ${milkLabel(item).toLowerCase()} quedan ${liters(item.availableLiters)}.`
+  }
   if (!form.expiresOn || form.expiresOn <= form.madeOn || form.expiresOn > maxExpires.value) {
     return `La caducidad va del día siguiente a la elaboración hasta el ${formatDate(maxExpires.value)}.`
   }
@@ -114,7 +138,10 @@ async function save(): Promise<void> {
   const input = {
     madeOn: form.madeOn,
     expiresOn: form.expiresOn,
-    litersUsed: Number(form.liters),
+    milk: chosen.value.map((item) => ({
+      ...(item.source === 'own' ? { milkLotId: item.id } : { milkPurchaseId: item.id }),
+      liters: Number(form.liters[keyOf(item)]),
+    })),
     outputs: products.value
       .filter((product) => form.quantities[product.id])
       .map((product) => ({ productId: product.id, quantity: Number(form.quantities[product.id]) })),
@@ -125,7 +152,7 @@ async function save(): Promise<void> {
       fill(await updateBatch(batch.value.id, input))
       toast.value?.show('Tanda actualizada.')
     } else {
-      const saved = await createBatch({ ...input, milkLotId: Number(form.milkLotId) })
+      const saved = await createBatch(input)
       const made = saved.outputs.map((output) => formatQuantity(output.quantity, output.saleUnit)).join(' y ')
       await router.push({ name: 'cheese', query: { guardado: `Tanda ${saved.code} registrada: ${made}.` } })
     }
@@ -142,7 +169,7 @@ async function confirmDelete(): Promise<void> {
   deleteError.value = ''
   try {
     await deleteBatch(batch.value.id)
-    await router.push({ name: 'cheese', query: { guardado: `Tanda ${batch.value.code} eliminada; la ordeña del ${formatDate(batch.value.collectionDate)} queda libre.` } })
+    await router.push({ name: 'cheese', query: { guardado: `Tanda ${batch.value.code} eliminada; su leche queda libre.` } })
   } catch (cause) {
     deleteError.value = getApiErrorMessage(cause)
   } finally {
@@ -157,7 +184,7 @@ onMounted(load)
   <UiBasePage
     fluid
     :title="batch ? `Tanda ${batch.code}` : 'Registrar tanda'"
-    description="Canasta y panela salen del mismo queso; solo cambia el molde. Cada tanda usa la leche de un solo día."
+    description="Canasta y panela salen del mismo queso; solo cambia el molde. La tanda usa la ordeña propia y la leche de cabra comprada, del día o de hasta 2 días antes."
   >
     <template #actions>
       <div class="panel-toolbar">
@@ -166,22 +193,17 @@ onMounted(load)
       </div>
     </template>
 
+
     <UiLoadError v-if="loadError" :message="loadError" @retry="load" />
     <p v-else-if="!ready" aria-busy="true">Cargando…</p>
-
-    <UiAlert v-else-if="!batch && lots.length === 0" tone="info" title="No hay ordeñas disponibles">
-      Todas las ordeñas de los últimos 30 días ya tienen tanda.
-      <RouterLink class="panel-link" to="/panel/ordena">Registrar la ordeña</RouterLink>
-    </UiAlert>
 
     <form v-else class="stack" novalidate @submit.prevent="save">
       <UiAlert v-if="saveError" tone="danger" title="No se guardó">{{ saveError }}</UiAlert>
 
-      <UiCard title="Leche">
+      <UiCard title="Fechas">
         <div class="panel-form">
-          <UiField v-if="!batch" v-model="form.milkLotId" as="select" label="Ordeña *" :options="lotOptions" />
-          <UiField v-model="form.madeOn" label="Fecha de elaboración *" type="date" :min="lot?.collectionDate" :max="today" required />
-          <UiField v-model="form.liters" label="Litros usados *" type="number" min="0.01" :max="String(lot?.totalLiters ?? '')" step="0.01" inputmode="decimal" required />
+          <UiField v-model="form.madeOn" label="Fecha de elaboración *" type="date" :max="today" :disabled="!!batch" required
+            :hint="batch ? 'La fecha no se cambia; para otra fecha elimina la tanda y regístrala de nuevo.' : undefined" />
           <UiField
             v-model="form.expiresOn"
             label="Caducidad *"
@@ -191,10 +213,39 @@ onMounted(load)
             required
           />
         </div>
-        <p class="panel-muted">
-          Canasta y panela duran de {{ batchShelfLifeDays }} a {{ batchMaxShelfLifeDays }} días.
-          <template v-if="lot">Ordeña del {{ formatDate(lot.collectionDate) }} ({{ lot.code }}): {{ lot.totalLiters }} L.</template>
-          <RouterLink v-if="batch && lot && can('milking.read')" class="panel-link" :to="{ name: 'milking-day', params: { id: lot.id } }">Ver ordeña</RouterLink>
+        <p class="panel-muted">Canasta y panela duran de {{ batchShelfLifeDays }} a {{ batchMaxShelfLifeDays }} días.</p>
+      </UiCard>
+
+      <UiCard title="Leche" :description="`Ordeñas y compras de leche del ${formatDate(addDays(form.madeOn, -2))} al ${formatDate(form.madeOn)} con litros sin usar.`">
+        <p v-if="loadingMilk" aria-busy="true">Buscando leche…</p>
+        <UiAlert v-else-if="milk.length === 0" tone="info" title="No hay leche disponible para esa fecha">
+          Registra la ordeña del día o la leche comprada.
+          <RouterLink class="panel-link" to="/panel/ordena">Registrar ordeña</RouterLink>
+          <RouterLink v-if="can('cheese.purchases')" class="panel-link" :to="{ name: 'cheese-milk-purchase-new' }">Registrar compra de leche</RouterLink>
+        </UiAlert>
+        <ul v-else class="bm-list" role="group" aria-label="Leche de la tanda">
+          <li v-for="item in milk" :key="keyOf(item)" class="bm-row" :class="{ 'bm-row--on': form.use[keyOf(item)] }">
+            <label class="bm-check">
+              <input v-model="form.use[keyOf(item)]" type="checkbox" />
+              <span>
+                <strong>{{ milkLabel(item) }}</strong>
+                <span class="panel-muted"> · {{ item.code }} · quedan {{ liters(item.availableLiters) }} de {{ liters(item.totalLiters) }}</span>
+              </span>
+            </label>
+            <UiField
+              v-if="form.use[keyOf(item)]"
+              v-model="form.liters[keyOf(item)]"
+              :label="`Litros de ${item.code}`"
+              type="number"
+              min="0.01"
+              :max="String(item.availableLiters)"
+              step="0.01"
+              inputmode="decimal"
+            />
+          </li>
+        </ul>
+        <p v-if="chosen.length" class="panel-muted">
+          Total: <strong>{{ liters(totalLiters) }}</strong> ({{ liters(ownLiters) }} de ordeña propia y {{ liters(totalLiters - ownLiters) }} comprados).
         </p>
       </UiCard>
 
@@ -222,7 +273,7 @@ onMounted(load)
     </form>
 
     <UiDialog v-model="deleteOpen" title="Eliminar tanda">
-      <p v-if="batch">Se eliminará la tanda {{ batch.code }}. La ordeña del {{ formatDate(batch.collectionDate) }} quedará libre para otra tanda.</p>
+      <p v-if="batch">Se eliminará la tanda {{ batch.code }}. Su leche quedará libre para otra tanda.</p>
       <UiAlert v-if="deleteError" tone="danger" title="No se eliminó">{{ deleteError }}</UiAlert>
       <template #actions>
         <UiButton variant="danger" :loading="deleting" @click="confirmDelete">Eliminar tanda</UiButton>
@@ -233,3 +284,21 @@ onMounted(load)
     <UiToast ref="toast" />
   </UiBasePage>
 </template>
+
+<style scoped>
+.bm-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.bm-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 200px);
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+.bm-row--on { border-color: var(--color-border-focus); background: color-mix(in srgb, var(--color-border-focus) 6%, transparent); }
+.bm-row :deep(.field) { margin-bottom: 0; }
+.bm-check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.bm-check input { width: 18px; height: 18px; accent-color: var(--color-primary); }
+@media (max-width: 600px) { .bm-row { grid-template-columns: 1fr; } }
+</style>

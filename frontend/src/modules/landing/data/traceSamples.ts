@@ -11,7 +11,7 @@ export const traceSamples: TraceRecord[] = [
     title: 'Lote QC-104 · Queso Canasta de Cabra',
     fields: [
       { label: 'Producto', value: 'Queso Canasta de Cabra, rueda de 4.5 kg' },
-      { label: 'Origen de la leche', value: 'Ordeña propia de cabra · Rancho San Carlos, Castaños' },
+      { label: 'Origen de la leche', value: 'Ordeña de cabra del rancho y leche de cabra de productores de la región' },
       { label: 'Ingredientes', value: 'Leche entera de cabra, cuajo y sal' },
       { label: 'Proceso', value: 'Cuajado lento y prensado a mano en molde de canasta' },
       { label: 'Conservación', value: 'Refrigeración de 2 °C a 6 °C' },

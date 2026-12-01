@@ -25,7 +25,7 @@ Base `/api/reproduction`. Errores con el formato común de [`herd.spec.md`](../.
 
 | Método y ruta | Éxito | Errores |
 | --- | --- | --- |
-| `GET /births?damId&from&to` | 200 `BirthItem[]` | 400 |
+| `GET /births?damId&q&speciesId&breedId&from&to` | 200 `BirthItem[]` | 400 |
 | `POST /births` | 201 `BirthItem` | 400, 404, 409, 422 |
 
 ### Contratos
@@ -34,7 +34,8 @@ Base `/api/reproduction`. Errores con el formato común de [`herd.spec.md`](../.
 BirthItem {
   id, damId, damTag, speciesId, sireId | null, sireTag | null, sireName | null, birthDate,
   offspringCount, stillbornCount, complications | null,
-  offspring: { animalId, visualTag, sex, birthWeightKg | null }[]
+  offspring: { animalId, visualTag, sex, birthWeightKg | null }[],
+  damName | null, damBreedName | null
 }
 CreateBirth {
   damId, sireId?, birthDate, stillbornCount?, complications?,
@@ -51,3 +52,4 @@ Los sementales se listan con `GET /api/herd/animals?sex=M&sire=true`.
 3. Una cría sin peso queda con peso nulo («por registrar»); complicaciones vacías quedan nulas («N/A»).
 4. Un arete repetido responde 409 y no crea nada; una madre inactiva, 409; un macho como madre o una fecha futura, 422.
 5. `/females`, `/empadres` y `/breedings` ya no existen (404).
+6. Filtros: `q` busca la madre por arete visual, oficial o nombre; `speciesId` y `breedId` filtran por especie y raza de la madre; `from` y `to`, por fecha del parto.

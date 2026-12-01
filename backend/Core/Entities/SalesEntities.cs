@@ -56,6 +56,8 @@ public sealed class OrderItem : AuditableEntity
     public int? KidSlaughterId { get; set; }
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
+    /// <summary>Piezas de queso pesadas en un renglón por kilo (ej. 15 piezas, 76.4 kg).</summary>
+    public short? Pieces { get; set; }
 
     public Order Order { get; set; } = null!;
     public Product Product { get; set; } = null!;

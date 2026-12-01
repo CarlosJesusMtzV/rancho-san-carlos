@@ -94,7 +94,9 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
             .ToDictionaryAsync(product => product.Sku, cancellationToken);
         var reservedAnimals = await ReservedAsync(item => item.AnimalId, orderId, cancellationToken);
         var animals = await db.Animals.AsNoTracking()
-            .Where(animal => canLivestock && animal.LifecycleStatus == AnimalLifecycle.Active && !reservedAnimals.Contains(animal.Id))
+            // Las cabras hembra no se venden en pie: los cabritos para venta son solo machos.
+            .Where(animal => canLivestock && animal.LifecycleStatus == AnimalLifecycle.Active && !reservedAnimals.Contains(animal.Id)
+                && !(animal.SpeciesId == Species.GoatId && animal.Sex == "F"))
             .Select(animal => new
             {
                 animal.Id,
@@ -548,6 +550,19 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
                         throw ApiException.Unprocessable($"Solo hay {Quantity(available, stock.SaleUnit)} de {stock.ProductName} ({stock.Code}).");
                     }
 
+                    if (line.Pieces is { } pieces)
+                    {
+                        if (stock.SaleUnit != Product.UnitKg)
+                        {
+                            throw ApiException.BadRequest($"{stock.ProductName} ya se vende por pieza; no lleva piezas aparte.");
+                        }
+
+                        if (pieces is < 1 or > 1000)
+                        {
+                            throw ApiException.Unprocessable("Las piezas van de 1 a 1,000.");
+                        }
+                    }
+
                     var price = ValidatePrice(line.UnitPrice ?? (await db.Products.AsNoTracking().Where(product => product.Id == stock.ProductId).Select(product => product.UnitPrice).FirstOrDefaultAsync(cancellationToken)), stock.ProductName);
                     result.Add(new ValidLine(new OrderItem
                     {
@@ -556,6 +571,7 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
                         CheesePurchaseId = source == CheeseStock.FromPurchase ? sourceId : null,
                         Quantity = quantity,
                         UnitPrice = price,
+                        Pieces = line.Pieces,
                     }));
                     break;
                 }
@@ -572,6 +588,11 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
                     if (reservedAnimals.Contains(animal.Id))
                     {
                         throw ApiException.Conflict($"{animal.VisualTag} ya está apartado en otro pedido.");
+                    }
+
+                    if (animal.SpeciesId == Species.GoatId && animal.Sex == "F")
+                    {
+                        throw ApiException.Unprocessable($"{animal.VisualTag} es hembra: solo se venden cabritos machos; las hembras se quedan en el hato.");
                     }
 
                     var allowed = (await MeatWithdrawalsAsync([animal.Id], date, cancellationToken)).GetValueOrDefault(animal.Id);
@@ -777,12 +798,12 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
                 var total = LineTotal(item);
                 if (item.CheeseBatchOutputId is int output)
                 {
-                    return new OrderLine(item.Id, KindCheese, item.ProductId, item.Product.Name, item.Product.SaleUnit, CheeseStock.FromBatch, output, $"{item.Product.Name} · tanda {batchCodes[output]}", item.Quantity, item.UnitPrice, total);
+                    return new OrderLine(item.Id, KindCheese, item.ProductId, item.Product.Name, item.Product.SaleUnit, CheeseStock.FromBatch, output, $"{item.Product.Name} · tanda {batchCodes[output]}", item.Quantity, item.UnitPrice, total, item.Pieces);
                 }
 
                 if (item.CheesePurchaseId is int purchase)
                 {
-                    return new OrderLine(item.Id, KindCheese, item.ProductId, item.Product.Name, item.Product.SaleUnit, CheeseStock.FromPurchase, purchase, $"{item.Product.Name} · compra {purchaseCodes[purchase]}", item.Quantity, item.UnitPrice, total);
+                    return new OrderLine(item.Id, KindCheese, item.ProductId, item.Product.Name, item.Product.SaleUnit, CheeseStock.FromPurchase, purchase, $"{item.Product.Name} · compra {purchaseCodes[purchase]}", item.Quantity, item.UnitPrice, total, item.Pieces);
                 }
 
                 if (item.AnimalId is int animal)

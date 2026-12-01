@@ -9,5 +9,4 @@ export const animalHealthRoutes: RouteRecordRaw[] = [
   { path: 'sanidad/visitas', name: 'health-visits', component: () => import('./views/VetVisitListView.vue'), meta: { title: 'Visitas del veterinario' } },
   { path: 'sanidad/visitas/:id(\\d+)', name: 'health-visit', component: () => import('./views/VetVisitDetailView.vue'), meta: { title: 'Visita del veterinario' } },
   { path: 'sanidad/medicamentos', name: 'health-medications', component: () => import('./views/MedicationsView.vue'), meta: { title: 'Medicamentos' } },
-  { path: 'sanidad/laboratorio', name: 'health-lab', component: () => import('./views/LabTestsView.vue'), meta: { title: 'Pruebas de laboratorio' } },
 ]

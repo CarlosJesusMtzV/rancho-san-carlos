@@ -9,7 +9,36 @@ public sealed record CheeseCatalog(
     IReadOnlyList<CheeseProduct> ResaleCheeses,
     IReadOnlyList<CheeseSupplier> Suppliers);
 
-public sealed record AvailableMilkLot(int Id, string Code, DateOnly CollectionDate, decimal TotalLiters, int GoatCount);
+/// <summary>Leche disponible para una tanda: ordeña propia («own») o compra de leche («purchase»).</summary>
+public sealed record AvailableMilk(
+    string Source,
+    int Id,
+    string Code,
+    DateOnly Date,
+    decimal TotalLiters,
+    decimal UsedLiters,
+    decimal AvailableLiters,
+    int GoatCount,
+    string? SupplierName);
+
+/// <summary>Leche que usó una tanda.</summary>
+public sealed record BatchMilkItem(string Source, int SourceId, string Code, DateOnly Date, decimal Liters, int GoatCount, string? SupplierName);
+
+public sealed record MilkPurchaseItem(
+    int Id,
+    string Code,
+    int SupplierId,
+    string SupplierName,
+    DateOnly PurchaseDate,
+    decimal Liters,
+    decimal UsedLiters,
+    decimal PricePerLiter,
+    decimal Total,
+    string? Notes);
+
+public sealed record SaveMilkPurchaseRequest(int? SupplierId, DateOnly? PurchaseDate, decimal? Liters, decimal? PricePerLiter, string? Notes);
+
+public sealed record BatchMilkRequest(int? MilkLotId, int? MilkPurchaseId, decimal? Liters);
 
 public sealed record BatchOutput(
     int OutputId,
@@ -24,10 +53,9 @@ public sealed record BatchOutput(
 public sealed record CheeseBatchItem(
     int Id,
     string Code,
-    int MilkLotId,
-    string MilkLotCode,
-    DateOnly CollectionDate,
-    decimal MilkLotLiters,
+    IReadOnlyList<BatchMilkItem> Milk,
+    decimal OwnLiters,
+    decimal PurchasedLiters,
     DateOnly MadeOn,
     DateOnly ExpiresOn,
     decimal LitersUsed,
@@ -88,20 +116,23 @@ public sealed record CreateSupplierRequest(string? Name, string? Phone);
 
 public sealed record BatchOutputRequest(int? ProductId, decimal? Quantity);
 
+/// <summary>Nueva tanda. Milk lista sus leches; MilkLotId y LitersUsed quedan por compatibilidad (una sola ordeña).</summary>
 public sealed record CreateBatchRequest(
     int? MilkLotId,
     DateOnly? MadeOn,
     DateOnly? ExpiresOn,
     decimal? LitersUsed,
     IReadOnlyList<BatchOutputRequest>? Outputs,
-    string? Notes);
+    string? Notes,
+    IReadOnlyList<BatchMilkRequest>? Milk = null);
 
 public sealed record UpdateBatchRequest(
     DateOnly? MadeOn,
     DateOnly? ExpiresOn,
     decimal? LitersUsed,
     IReadOnlyList<BatchOutputRequest>? Outputs,
-    string? Notes);
+    string? Notes,
+    IReadOnlyList<BatchMilkRequest>? Milk = null);
 
 public sealed record SavePurchaseRequest(
     int? SupplierId,

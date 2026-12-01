@@ -40,19 +40,46 @@ public sealed class Supplier : AuditableEntity
     public string? Phone { get; set; }
 }
 
-/// <summary>Tanda de queso fresco de cabra (canasta y panela) con la leche de un solo día.</summary>
+/// <summary>Tanda de queso fresco de cabra (canasta y panela). Su leche está en <see cref="Milk"/>; LitersUsed es el total.</summary>
 public sealed class CheeseBatch : AuditableEntity
 {
     public int Id { get; set; }
     public string Code { get; set; } = string.Empty;
-    public int MilkLotId { get; set; }
     public DateOnly MadeOn { get; set; }
     public DateOnly ExpiresOn { get; set; }
     public decimal LitersUsed { get; set; }
     public string? Notes { get; set; }
 
-    public MilkLot MilkLot { get; set; } = null!;
+    public List<CheeseBatchMilk> Milk { get; set; } = [];
     public List<CheeseBatchOutput> Outputs { get; set; } = [];
+}
+
+/// <summary>Leche que usó una tanda: de una ordeña propia o de una compra de leche.</summary>
+public sealed class CheeseBatchMilk : AuditableEntity
+{
+    public int Id { get; set; }
+    public int CheeseBatchId { get; set; }
+    public int? MilkLotId { get; set; }
+    public int? MilkPurchaseId { get; set; }
+    public decimal Liters { get; set; }
+
+    public CheeseBatch CheeseBatch { get; set; } = null!;
+    public MilkLot? MilkLot { get; set; }
+    public MilkPurchase? MilkPurchase { get; set; }
+}
+
+/// <summary>Leche de cabra comprada a otro productor para completar las tandas.</summary>
+public sealed class MilkPurchase : AuditableEntity
+{
+    public int Id { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public int SupplierId { get; set; }
+    public DateOnly PurchaseDate { get; set; }
+    public decimal Liters { get; set; }
+    public decimal PricePerLiter { get; set; }
+    public string? Notes { get; set; }
+
+    public Supplier Supplier { get; set; } = null!;
 }
 
 /// <summary>Lo que salió de una tanda en una presentación: kg de canasta o piezas de panela.</summary>

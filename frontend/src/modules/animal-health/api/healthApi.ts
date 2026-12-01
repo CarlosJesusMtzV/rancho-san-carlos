@@ -6,8 +6,6 @@ import type {
   HealthEventItem,
   HealthEventPage,
   HealthEventQuery,
-  LabResult,
-  LabTestItem,
   MedicationInput,
   MedicationItem,
   VetVisitDetail,
@@ -61,14 +59,3 @@ export async function listWithdrawals(): Promise<ActiveWithdrawal[]> {
   return (await http.get<ActiveWithdrawal[]>(`${base}/withdrawals`)).data
 }
 
-export async function listLabTests(query: { animalId?: number; result?: LabResult } = {}): Promise<LabTestItem[]> {
-  return (await http.get<LabTestItem[]>(`${base}/lab-tests`, { params: query })).data
-}
-
-export async function createLabTest(input: { animalId: number; sampleDate: string; testType: string; labName: string | null }): Promise<LabTestItem> {
-  return (await http.post<LabTestItem>(`${base}/lab-tests`, input)).data
-}
-
-export async function setLabResult(id: number, result: LabResult): Promise<LabTestItem> {
-  return (await http.put<LabTestItem>(`${base}/lab-tests/${id}/result`, { result })).data
-}

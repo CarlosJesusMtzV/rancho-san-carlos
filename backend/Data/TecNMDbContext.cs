@@ -13,12 +13,12 @@ public sealed partial class TecNMDbContext(DbContextOptions<TecNMDbContext> opti
     public DbSet<Animal> Animals => Set<Animal>();
     public DbSet<WeightRecord> WeightRecords => Set<WeightRecord>();
     public DbSet<CalfSaleCandidate> CalfSaleCandidates => Set<CalfSaleCandidate>();
+    public DbSet<KidSaleCandidate> KidSaleCandidates => Set<KidSaleCandidate>();
     public DbSet<SupplyType> SupplyTypes => Set<SupplyType>();
     public DbSet<Supply> Supplies => Set<Supply>();
     public DbSet<VetVisit> VetVisits => Set<VetVisit>();
     public DbSet<HealthEvent> HealthEvents => Set<HealthEvent>();
     public DbSet<Treatment> Treatments => Set<Treatment>();
-    public DbSet<LabTest> LabTests => Set<LabTest>();
     public DbSet<ActiveWithdrawal> ActiveWithdrawals => Set<ActiveWithdrawal>();
     public DbSet<BirthEvent> BirthEvents => Set<BirthEvent>();
     public DbSet<MilkLot> MilkLots => Set<MilkLot>();
@@ -28,6 +28,8 @@ public sealed partial class TecNMDbContext(DbContextOptions<TecNMDbContext> opti
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<CheeseBatch> CheeseBatches => Set<CheeseBatch>();
     public DbSet<CheeseBatchOutput> CheeseBatchOutputs => Set<CheeseBatchOutput>();
+    public DbSet<CheeseBatchMilk> CheeseBatchMilk => Set<CheeseBatchMilk>();
+    public DbSet<MilkPurchase> MilkPurchases => Set<MilkPurchase>();
     public DbSet<CheesePurchase> CheesePurchases => Set<CheesePurchase>();
     public DbSet<CheeseStockAdjustment> CheeseStockAdjustments => Set<CheeseStockAdjustment>();
     public DbSet<CheeseStock> CheeseStock => Set<CheeseStock>();

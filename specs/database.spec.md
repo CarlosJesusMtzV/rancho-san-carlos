@@ -4,7 +4,7 @@
 
 Contrato del esquema PostgreSQL definido en [`database.sql`](../database.sql). Parte del diseño original `BDPRY.sql` (50 tablas, sintaxis de SQL Server exportada de un diagrama) y lo corrige para PostgreSQL 15 y las convenciones del template.
 
-- 47 tablas, 7 vistas y 10 triggers de reglas sanitarias, de quesería, de matanza y de ventas, todo en `snake_case` e inglés.
+- 48 tablas, 8 vistas y 12 triggers de reglas sanitarias, de quesería, de matanza y de ventas, todo en `snake_case` e inglés.
 - Solo ganado bovino y caprino; reglas de dominio en [`domain.spec.md`](domain.spec.md).
 - Se ejecuta al inicializar un volumen nuevo. No migra bases existentes.
 
@@ -53,15 +53,16 @@ Se conservan en todas las tablas, renombradas:
 | `InventarioInsumo` | `supply_stock` | Agrega `batch_number`. |
 | `Dieta` | `diets` |  |
 | `RegistroAlimentacion` | `feeding_records` |  |
-| `EventoSanitario` | `health_events` | `event_type` con valores controlados; `id_empleado_vet` se sustituye por la visita opcional `vet_visit_id`. |
+| `EventoSanitario` | `health_events` | `event_type` con valores controlados (vacuna, desparasitación o baño, vitaminas, enfermedad, lesión, revisión, otro); `id_empleado_vet` se sustituye por la visita opcional `vet_visit_id`. |
 | — (nueva) | `vet_visits` | Visita del veterinario externo con honorarios y costo de medicamentos. |
 | `Tratamiento` | `treatments` | `periodo_retiro_dias` se divide en retiro de leche y de carne. |
-| `PruebaLaboratorio` | `lab_tests` | `result` con valores controlados. |
+| `PruebaLaboratorio` | — | Se quitó `lab_tests` en la migración 12: el laboratorio lo maneja el veterinario. |
 | `TipoProducto` | `product_types` | `kind`: queso propio, queso de reventa, ganado en pie o canal. |
 | `ProductoTerminado` | `products` | Agrega `sale_unit`; precio vacío para ganado cotizado. `species_id` es la especie de origen: el asadero (reventa) es de leche de vaca. |
-| `InventarioProducto` | `cheese_batches`, `cheese_batch_outputs`, `cheese_purchases`, `cheese_stock_adjustments`, `v_cheese_stock` | Tanda de canasta y panela con la leche de un día; compras de asadero de proveedor; mermas, consumo propio y regalos. La existencia se calcula en `v_cheese_stock` (entró − mermas − vendido), no se guarda. |
+| `InventarioProducto` | `cheese_batches`, `cheese_batch_milk`, `cheese_batch_outputs`, `cheese_purchases`, `cheese_stock_adjustments`, `v_cheese_stock` | Tanda de canasta y panela con su leche en `cheese_batch_milk` (ordeñas propias y compras de leche, con litros); compras de asadero de proveedor; mermas, consumo propio y regalos. La existencia se calcula en `v_cheese_stock` (entró − mermas − vendido), no se guarda. |
 | `ProduccionLeche` | `milk_records` | Cabras ordeñadas en cada ordeña; sin litros por cabra (se mide el total del día). Una cabra por ordeña. |
 | — (nueva) | `milk_lots` | Ordeña del día: un lote por fecha con el total de litros; eslabón de la trazabilidad del queso. |
+| — (nueva) | `milk_purchases` | Leche de cabra comprada a otros productores (proveedor, litros, precio por litro), código `CL-AAAAMMDD`. |
 | — (nueva) | `weight_records` | Historial de pesajes en lugar de un solo peso. |
 | `ProcesoSacrificio` | `slaughter_runs`, `kid_slaughters` | Solo cabritos. La jornada guarda el día, el rastro o matancero externo y el pago; cada cabrito, su peso vivo y en canal. |
 | `Despiece` | — (eliminada) | La canal de cabrito se vende entera; los becerros, vivos. |
@@ -74,7 +75,7 @@ Se conservan en todas las tablas, renombradas:
 | `TipoCliente` | `customer_types` |  |
 | `Cliente` | `customers` | RFC opcional (público en general). |
 | `Pedido` | `orders` | Venta en el momento (`delivered`) o encargo (`confirmed`) que aparta lo vendido; entrega en rancho o a domicilio; `total_pedido` se calcula en `v_order_totals`. |
-| `DetallePedido` | `order_items` | Cantidad decimal; enlaza presentación de tanda, compra de reventa, animal vivo o canal. Ganado y canal por kilo (cantidad = kg). |
+| `DetallePedido` | `order_items` | Cantidad decimal; enlaza presentación de tanda, compra de reventa, animal vivo o canal. Ganado y canal por kilo (cantidad = kg). `pieces`: piezas de queso pesadas en un renglón por kilo. |
 | `Factura` | `invoices` | Opcional, una por pedido; folio fiscal único; valida total = subtotal + impuestos. Sin estado de pago. |
 | `Pago` | `payments` | Del pedido, no de la factura: se cobra completo al entregar; uno vigente por pedido. |
 | `Proveedor` | `suppliers` |  |
@@ -95,7 +96,8 @@ El backend no escribe SQL crudo; mapea estas vistas como entidades sin llave en 
 | `v_animal_profiles` | Ficha del animal con especie, raza, lote y último peso |
 | `v_active_withdrawals` | Animales con retiro vigente y primer día permitido para leche (`milk_allowed_from`) o carne (`meat_allowed_from`) |
 | `v_calf_sale_candidates` | Becerros sin vender con edad, último peso y si alcanzaron la meta de 8 meses o 150 kg |
-| `v_cheese_batch_traceability` | Trazabilidad pública de una tanda de queso hasta la ordeña, por presentación |
+| `v_kid_sale_candidates` | Cabritos machos (no sementales) de menos de 6 meses sin vender, con edad en días, último peso (o al nacer) y si están listos: 40 días u 8 kg pesados |
+| `v_cheese_batch_traceability` | Trazabilidad pública de una tanda de queso hasta su leche, por presentación: ordeñas propias (códigos, cabras) y litros propios y comprados |
 | `v_cheese_stock` | Existencia por presentación de tanda o compra: entró, mermas, vendido (pedidos confirmados o entregados) y disponible |
 | `v_order_totals` | Total y renglones por pedido |
 | `v_purchase_order_totals` | Total y renglones por orden de compra |
@@ -111,11 +113,13 @@ Reglas sanitarias que la base garantiza aunque el backend falle. Lanzan `check_v
 | `tg_slaughter_runs_check` | `slaughter_runs` | La fecha de la jornada no cambia |
 | `tg_order_items_check` | `order_items` | Queso de una entrada vigente, sin caducar, del mismo producto y con existencia; ganado activo de la especie del producto y sin retiro de carne; canal vigente; animal o canal en un solo pedido vigente; renglones no editables |
 | `tg_orders_check` | `orders` | Un pedido cancelado no se reactiva |
-| `tg_cheese_batches_check` | `cheese_batches` | La ordeña sigue vigente y no cambia; elaboración no anterior a la ordeña; litros usados no mayores a los ordeñados; no se elimina si ya salió queso |
+| `tg_cheese_batches_check` | `cheese_batches` | No se elimina si ya salió queso; la fecha no cambia si ya tiene leche |
+| `tg_cheese_batch_milk_check` | `cheese_batch_milk` | La ordeña o compra sigue vigente, es del día de la tanda o de hasta 2 días antes, y entre las tandas vigentes no se usan más litros de los que hubo |
 | `tg_cheese_batch_outputs_check` | `cheese_batch_outputs` | Solo queso propio (`cheese`), piezas enteras, sin bajar de lo ya consumido |
 | `tg_cheese_purchases_check` | `cheese_purchases` | Solo queso de reventa (`resale`), piezas enteras, sin bajar de lo ya consumido |
 | `tg_cheese_stock_adjustments_check` | `cheese_stock_adjustments` | De una entrada vigente, piezas enteras, sin pasar de lo disponible; no se editan |
-| `tg_milk_lots_cheese_check` | `milk_lots` | Una ordeña con tanda no se elimina ni baja de los litros usados |
+| `tg_milk_lots_cheese_check` | `milk_lots` | Una ordeña usada en tandas no se elimina ni baja de los litros usados |
+| `tg_milk_purchases_cheese_check` | `milk_purchases` | Una compra de leche usada en tandas no se elimina ni baja de los litros usados |
 
 Los de retiro usan `fn_withdrawal_allowed_from(animal, 'milk' \| 'meat', fecha)`. Un tratamiento con retiro de N días aplicado el día D bloquea hasta D + N − 1; desde D + N está permitido.
 
@@ -140,6 +144,7 @@ Solo catálogos: 2 especies, 3 tipos de insumo (Medicamento, Vacuna, Desparasita
 | 9 | `2026-11-19-09-empadre-razas-situaciones.sql` | Empadre por temporada (`breeding_seasons`, `breeding_events.start_date`), propósito de raza como lista fija, y siembra de razas y situaciones; se detiene si ya hay razas, situaciones o empadres |
 | 10 | `2026-11-30-10-nombre-senas-razas.sql` | `animals.name` y `animals.markings`; razas bovinas Charolais, Beefmaster, Angus y Cruza (sin duplicar). No borra datos |
 | 11 | `2026-11-30-11-sin-empadre-sementales.sql` | `animals.is_sire`; `birth_events.sire_id` (copiado del empadre); quita `breeding_seasons`, `breeding_events` y `pregnancy_checks` con sus datos |
+| 12 | `2026-12-01-12-leche-comprada-piezas.sql` | `milk_purchases` y `cheese_batch_milk` (las tandas pasan su ordeña ahí y se quita `cheese_batches.milk_lot_id`); `order_items.pieces`; `v_kid_sale_candidates`; tipo de evento `vitamins`; quita `lab_tests` (se detiene si tiene datos) |
 
 Comprobado para cada script: aplicarlo sobre una base creada con el esquema anterior deja el mismo esquema que el `database.sql` correspondiente (comparación con `pg_dump -s`).
 
@@ -157,7 +162,7 @@ Mapeadas: `species`, `breeds`, `animal_lots`, `animals`, `weight_records` y la v
 Verificado en PostgreSQL 16 local el 2026-11-10 (la imagen del proyecto usa PostgreSQL 15; falta repetirlo con Docker):
 
 1. El script completo corre en una transacción sin errores.
-2. 47 tablas, 7 vistas, 10 triggers, 0 identificadores con mayúsculas.
+2. 48 tablas, 8 vistas, 12 triggers, 0 identificadores con mayúsculas.
 3. Ordeña de cabra aceptada; ordeña de bovino, de macho o de cabra con retiro rechazada; aceptada al terminar el retiro.
 4. Matanza de bovino, de cabrito con retiro o con canal mayor que el peso vivo rechazada; aceptada tras el retiro.
 5. Raza o lote de otra especie y tercera especie rechazados.

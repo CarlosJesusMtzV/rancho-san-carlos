@@ -1,9 +1,9 @@
 import { http } from '../../../shared/api/http'
-import type { BirthItem, OffspringInput } from '../types/reproduction'
+import type { BirthItem, OffspringInput, BirthQuery } from '../types/reproduction'
 
 const base = '/reproduction'
 
-export async function listBirths(query: { damId?: number } = {}): Promise<BirthItem[]> {
+export async function listBirths(query: BirthQuery = {}): Promise<BirthItem[]> {
   return (await http.get<BirthItem[]>(`${base}/births`, { params: query })).data
 }
 

@@ -15,7 +15,7 @@ Pantallas del módulo Ventas como rutas hijas de `/panel`. Consumen la API de [`
 
 1. **Venta en el momento.** Cliente (con alta rápida), fecha y renglones; forma de pago. Se guarda entregada y cobrada.
 2. **Encargo.** Igual, con fecha estimada de entrega y sin pago. Aparta lo vendido. Desde el pedido: «Entregar y cobrar» (fecha y forma de pago) o «Cancelar».
-3. **Renglones.** Queso: entrada con existencia (tanda o compra) y su caducidad, cantidad y precio sugerido. Ganado en pie: animal, kg en pie y precio por kg. Canal: cabrito sacrificado, kg de canal fijos y precio por kg. Se ve el total de cada renglón y del pedido.
+3. **Renglones.** Queso: entrada con existencia (tanda o compra) y su caducidad, cantidad y precio sugerido; el queso por kilo tiene además «Piezas» (cuántas se pesaron), que se ve en el detalle como «15 piezas · 76.4 kg». Ganado en pie: solo cabritos machos (las cabras hembra no aparecen). Ganado en pie: animal, kg en pie y precio por kg. Canal: cabrito sacrificado, kg de canal fijos y precio por kg. Se ve el total de cada renglón y del pedido.
 4. **Entrega.** «Recoge el cliente» o «Entregar a domicilio» con la dirección del cliente por omisión.
 5. **Factura.** En una venta entregada: folio fiscal, fecha e impuestos; se puede quitar.
 

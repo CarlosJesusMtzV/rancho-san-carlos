@@ -7,7 +7,7 @@ using TecNM.Api.Data;
 
 namespace TecNM.Api.Modules.Cheese;
 
-public sealed class CheeseService(TecNMDbContext db)
+public sealed partial class CheeseService(TecNMDbContext db)
 {
     private const int DefaultRangeDays = 90;
     private const int MilkLotWindowDays = 30;
@@ -61,16 +61,6 @@ public sealed class CheeseService(TecNMDbContext db)
 
     // ------------------------------------------------------------------ Tandas
 
-    public async Task<IReadOnlyList<AvailableMilkLot>> ListAvailableMilkLotsAsync(CancellationToken cancellationToken)
-    {
-        var since = RanchClock.Today.AddDays(-MilkLotWindowDays);
-        return await db.MilkLots.AsNoTracking()
-            .Where(lot => lot.CollectionDate >= since && !db.CheeseBatches.Any(batch => batch.MilkLotId == lot.Id))
-            .OrderByDescending(lot => lot.CollectionDate)
-            .Select(lot => new AvailableMilkLot(lot.Id, lot.Code, lot.CollectionDate, lot.TotalLiters, lot.Records.Count()))
-            .ToListAsync(cancellationToken);
-    }
-
     public async Task<IReadOnlyList<CheeseBatchItem>> ListBatchesAsync(DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
     {
         var (start, end) = Range(from, to);
@@ -90,30 +80,20 @@ public sealed class CheeseService(TecNMDbContext db)
 
     public async Task<CheeseBatchItem> CreateBatchAsync(CreateBatchRequest request, CancellationToken cancellationToken)
     {
-        var milkLotId = request.MilkLotId ?? throw ApiException.BadRequest("Elige la ordeña de la que sale la tanda.");
-        var lot = await db.MilkLots.AsNoTracking().FirstOrDefaultAsync(item => item.Id == milkLotId, cancellationToken)
-            ?? throw ApiException.NotFound("La ordeña no existe.");
-        var existing = await db.CheeseBatches.AsNoTracking()
-            .Where(batch => batch.MilkLotId == milkLotId)
-            .Select(batch => batch.Code)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (existing is not null)
-        {
-            throw ApiException.Conflict($"La leche del {Day(lot.CollectionDate)} ya se usó en la tanda {existing}.");
-        }
-
-        var madeOn = request.MadeOn ?? lot.CollectionDate;
-        var (liters, expiresOn) = ValidateBatchFields(lot, madeOn, request.ExpiresOn, request.LitersUsed ?? lot.TotalLiters);
+        var milk = await ResolveMilkAsync(request.Milk, request.MilkLotId, request.LitersUsed, request.MadeOn, null, cancellationToken);
+        var madeOn = request.MadeOn ?? milk.Max(source => source.Date);
+        ValidateMilkDates(milk, madeOn);
+        var expiresOn = ValidateBatchDates(madeOn, request.ExpiresOn);
         var outputs = await ValidateOutputsAsync(request.Outputs, cancellationToken);
 
         var batch = new CheeseBatch
         {
-            Code = await NextCodeAsync("QF", lot.CollectionDate, true, cancellationToken),
-            MilkLotId = lot.Id,
+            Code = await NextCodeAsync("QF", madeOn, true, cancellationToken),
             MadeOn = madeOn,
             ExpiresOn = expiresOn,
-            LitersUsed = liters,
+            LitersUsed = milk.Sum(source => source.Liters),
             Notes = CleanNotes(request.Notes),
+            Milk = milk.Select(source => new CheeseBatchMilk { MilkLotId = source.MilkLotId, MilkPurchaseId = source.MilkPurchaseId, Liters = source.Liters }).ToList(),
             Outputs = outputs.Select(output => new CheeseBatchOutput { ProductId = output.ProductId, Quantity = output.Quantity }).ToList(),
         };
         db.CheeseBatches.Add(batch);
@@ -124,13 +104,40 @@ public sealed class CheeseService(TecNMDbContext db)
     public async Task<CheeseBatchItem> UpdateBatchAsync(int id, UpdateBatchRequest request, CancellationToken cancellationToken)
     {
         var batch = await db.CheeseBatches
-            .Include(item => item.MilkLot)
+            .Include(item => item.Milk)
             .Include(item => item.Outputs).ThenInclude(output => output.Product)
             .FirstOrDefaultAsync(item => item.Id == id, cancellationToken)
             ?? throw ApiException.NotFound("La tanda no existe.");
 
-        var madeOn = request.MadeOn ?? throw ApiException.BadRequest("Indica la fecha de elaboración.");
-        var (liters, expiresOn) = ValidateBatchFields(batch.MilkLot, madeOn, request.ExpiresOn ?? throw ApiException.BadRequest("Indica la caducidad."), request.LitersUsed ?? throw ApiException.BadRequest("Indica los litros usados."));
+        var madeOn = request.MadeOn ?? batch.MadeOn;
+        if (madeOn != batch.MadeOn)
+        {
+            throw ApiException.Unprocessable("La fecha de elaboración no se cambia; elimina la tanda y regístrala de nuevo.");
+        }
+
+        var expiresOn = ValidateBatchDates(madeOn, request.ExpiresOn ?? throw ApiException.BadRequest("Indica la caducidad."));
+        List<MilkSource>? milk = null;
+        if (request.Milk is not null)
+        {
+            milk = await ResolveMilkAsync(request.Milk, null, null, madeOn, batch.Id, cancellationToken);
+        }
+        else if (request.LitersUsed is { } liters)
+        {
+            // Compatibilidad: una tanda con una sola leche cambia sus litros.
+            if (batch.Milk.Count != 1)
+            {
+                throw ApiException.BadRequest("Indica los litros de cada leche de la tanda.");
+            }
+
+            var only = batch.Milk[0];
+            milk = await ResolveMilkAsync([new BatchMilkRequest(only.MilkLotId, only.MilkPurchaseId, liters)], null, null, madeOn, batch.Id, cancellationToken);
+        }
+
+        if (milk is not null)
+        {
+            ValidateMilkDates(milk, madeOn);
+        }
+
         var outputs = await ValidateOutputsAsync(request.Outputs, cancellationToken);
 
         var consumed = await ConsumedAsync(CheeseStock.FromBatch, batch.Outputs.Select(output => output.Id).ToList(), cancellationToken);
@@ -164,9 +171,12 @@ public sealed class CheeseService(TecNMDbContext db)
         batch.Outputs.AddRange(outputs
             .Where(output => !currentProducts.Contains(output.ProductId))
             .Select(output => new CheeseBatchOutput { ProductId = output.ProductId, Quantity = output.Quantity }));
-        batch.MadeOn = madeOn;
+        if (milk is not null)
+        {
+            ReplaceMilk(batch, milk, now);
+        }
+
         batch.ExpiresOn = expiresOn;
-        batch.LitersUsed = liters;
         batch.Notes = CleanNotes(request.Notes);
         await db.SaveChangesAsync(cancellationToken);
         return await GetBatchAsync(batch.Id, cancellationToken);
@@ -174,7 +184,7 @@ public sealed class CheeseService(TecNMDbContext db)
 
     public async Task DeleteBatchAsync(int id, CancellationToken cancellationToken)
     {
-        var batch = await db.CheeseBatches.Include(item => item.Outputs)
+        var batch = await db.CheeseBatches.Include(item => item.Outputs).Include(item => item.Milk)
             .FirstOrDefaultAsync(item => item.Id == id, cancellationToken)
             ?? throw ApiException.NotFound("La tanda no existe.");
 
@@ -197,6 +207,12 @@ public sealed class CheeseService(TecNMDbContext db)
         {
             output.DeletedAt = now;
             output.Status = 0;
+        }
+
+        foreach (var milk in batch.Milk)
+        {
+            milk.DeletedAt = now;
+            milk.Status = 0;
         }
 
         batch.DeletedAt = now;
@@ -393,26 +409,11 @@ public sealed class CheeseService(TecNMDbContext db)
 
     // ------------------------------------------------------------------ Validación
 
-    private static (decimal Liters, DateOnly ExpiresOn) ValidateBatchFields(MilkLot lot, DateOnly madeOn, DateOnly? expiresOn, decimal liters)
+    private static DateOnly ValidateBatchDates(DateOnly madeOn, DateOnly? expiresOn)
     {
         if (madeOn > RanchClock.Today)
         {
             throw ApiException.Unprocessable("La fecha de elaboración no puede ser futura.");
-        }
-
-        if (madeOn < lot.CollectionDate)
-        {
-            throw ApiException.Unprocessable($"La tanda no puede elaborarse antes de la ordeña del {Day(lot.CollectionDate)}.");
-        }
-
-        if (liters <= 0 || !TextInput.HasTwoDecimalsAtMost(liters))
-        {
-            throw ApiException.Unprocessable("Los litros usados deben ser mayores que 0, con dos decimales como máximo.");
-        }
-
-        if (liters > lot.TotalLiters)
-        {
-            throw ApiException.Unprocessable($"La ordeña del {Day(lot.CollectionDate)} juntó {lot.TotalLiters:0.##} L; la tanda no puede usar más.");
         }
 
         var expires = expiresOn ?? madeOn.AddDays(BatchShelfLifeDays);
@@ -421,7 +422,7 @@ public sealed class CheeseService(TecNMDbContext db)
             throw ApiException.Unprocessable($"La caducidad va del día siguiente a la elaboración hasta {BatchMaxShelfLifeDays} días después ({Day(madeOn.AddDays(BatchMaxShelfLifeDays))}).");
         }
 
-        return (liters, expires);
+        return expires;
     }
 
     private async Task<List<(int ProductId, decimal Quantity)>> ValidateOutputsAsync(IReadOnlyList<BatchOutputRequest>? outputs, CancellationToken cancellationToken)
@@ -544,7 +545,8 @@ public sealed class CheeseService(TecNMDbContext db)
 
     private IQueryable<CheeseBatch> BatchQuery() =>
         db.CheeseBatches.AsNoTracking()
-            .Include(batch => batch.MilkLot)
+            .Include(batch => batch.Milk).ThenInclude(milk => milk.MilkLot)
+            .Include(batch => batch.Milk).ThenInclude(milk => milk.MilkPurchase!).ThenInclude(purchase => purchase.Supplier)
             .Include(batch => batch.Outputs).ThenInclude(output => output.Product);
 
     private IQueryable<CheesePurchase> PurchaseQuery() =>
@@ -569,13 +571,21 @@ public sealed class CheeseService(TecNMDbContext db)
     {
         var outputIds = batches.SelectMany(batch => batch.Outputs).Select(output => output.Id).ToList();
         var consumed = await ConsumedAsync(CheeseStock.FromBatch, outputIds, cancellationToken);
+        var lotIds = batches.SelectMany(batch => batch.Milk).Where(milk => milk.MilkLotId is not null).Select(milk => milk.MilkLotId!.Value).Distinct().ToList();
+        var goats = await db.MilkRecords.AsNoTracking()
+            .Where(record => lotIds.Contains(record.MilkLotId))
+            .GroupBy(record => record.MilkLotId)
+            .Select(group => new { group.Key, Count = group.Count() })
+            .ToDictionaryAsync(item => item.Key, item => item.Count, cancellationToken);
         return batches.Select(batch => new CheeseBatchItem(
                 batch.Id,
                 batch.Code,
-                batch.MilkLotId,
-                batch.MilkLot.Code,
-                batch.MilkLot.CollectionDate,
-                batch.MilkLot.TotalLiters,
+                batch.Milk
+                    .OrderBy(milk => milk.MilkLot?.CollectionDate ?? milk.MilkPurchase!.PurchaseDate).ThenBy(milk => milk.MilkPurchaseId ?? 0)
+                    .Select(milk => ToBatchMilkItem(milk, goats))
+                    .ToList(),
+                batch.Milk.Where(milk => milk.MilkLotId is not null).Sum(milk => milk.Liters),
+                batch.Milk.Where(milk => milk.MilkPurchaseId is not null).Sum(milk => milk.Liters),
                 batch.MadeOn,
                 batch.ExpiresOn,
                 batch.LitersUsed,

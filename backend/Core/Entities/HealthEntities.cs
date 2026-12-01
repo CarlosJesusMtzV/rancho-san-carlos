@@ -56,9 +56,10 @@ public static class HealthEventTypes
 {
     public const string Vaccination = "vaccination";
     public const string Deworming = "deworming";
+    public const string Vitamins = "vitamins";
 
     public static readonly IReadOnlySet<string> All =
-        new HashSet<string> { Vaccination, Deworming, "illness", "injury", "checkup", "other" };
+        new HashSet<string> { Vaccination, Deworming, Vitamins, "illness", "injury", "checkup", "other" };
 }
 
 public sealed class Treatment : AuditableEntity
@@ -72,25 +73,6 @@ public sealed class Treatment : AuditableEntity
 
     public HealthEvent HealthEvent { get; set; } = null!;
     public Supply Supply { get; set; } = null!;
-}
-
-public sealed class LabTest : AuditableEntity
-{
-    public int Id { get; set; }
-    public int AnimalId { get; set; }
-    public DateOnly SampleDate { get; set; }
-    public string TestType { get; set; } = string.Empty;
-    public string Result { get; set; } = LabResults.Pending;
-    public string? LabName { get; set; }
-
-    public Animal Animal { get; set; } = null!;
-}
-
-public static class LabResults
-{
-    public const string Pending = "pending";
-
-    public static readonly IReadOnlySet<string> All = new HashSet<string> { Pending, "negative", "positive", "suspect" };
 }
 
 /// <summary>Fila de solo lectura de la vista v_active_withdrawals.</summary>

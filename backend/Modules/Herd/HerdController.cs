@@ -67,4 +67,9 @@ public sealed class HerdController(HerdService herd) : ControllerBase
     [HttpGet("calf-sale-candidates")]
     public Task<IReadOnlyList<CalfSaleCandidateItem>> GetCalfSaleCandidates(CancellationToken cancellationToken) =>
         herd.GetCalfSaleCandidatesAsync(cancellationToken);
+
+    [RequirePermission(Permissions.HerdRead)]
+    [HttpGet("kid-sale-candidates")]
+    public Task<IReadOnlyList<KidSaleCandidateItem>> GetKidSaleCandidates(CancellationToken cancellationToken) =>
+        herd.GetKidSaleCandidatesAsync(cancellationToken);
 }

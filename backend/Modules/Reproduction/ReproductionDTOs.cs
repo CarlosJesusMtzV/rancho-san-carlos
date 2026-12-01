@@ -14,7 +14,9 @@ public sealed record BirthItem(
     short OffspringCount,
     short StillbornCount,
     string? Complications,
-    IReadOnlyList<OffspringItem> Offspring);
+    IReadOnlyList<OffspringItem> Offspring,
+    string? DamName = null,
+    string? DamBreedName = null);
 
 public sealed record OffspringInput(string? VisualTag, string? OfficialTag, string? Sex, decimal? BirthWeightKg, int? BreedId, int? LotId);
 

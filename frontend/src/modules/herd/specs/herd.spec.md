@@ -12,6 +12,7 @@ Pantallas del módulo Hato dentro de `MainLayout`, como rutas hijas de `/panel`.
 | `/panel/hato/:id/editar` | `AnimalFormView` | Edición |
 | `/panel/hato/catalogos` | `HerdCatalogView` | Razas y situaciones |
 | `/panel/hato/becerros` | `CalfSaleView` | Becerros rumbo a la venta |
+| `/panel/hato/cabritos` | `KidSaleView` | Cabritos machos rumbo a la venta en pie: edad en días, peso (último pesaje o al nacer), raza, madre y retiro; «Listo para venta» a los 40 días u 8 kg, si no «Faltan N días». Las hembras no aparecen |
 
 ## Flujos
 

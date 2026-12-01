@@ -1,5 +1,4 @@
-export type HealthEventType = 'vaccination' | 'deworming' | 'illness' | 'injury' | 'checkup' | 'other'
-export type LabResult = 'pending' | 'negative' | 'positive' | 'suspect'
+export type HealthEventType = 'vaccination' | 'deworming' | 'vitamins' | 'illness' | 'injury' | 'checkup' | 'other'
 
 export interface SupplyTypeItem {
   id: number
@@ -77,16 +76,6 @@ export interface ActiveWithdrawal {
   lotCode: string | null
   milkAllowedFrom: string | null
   meatAllowedFrom: string | null
-}
-
-export interface LabTestItem {
-  id: number
-  animalId: number
-  visualTag: string
-  sampleDate: string
-  testType: string
-  labName: string | null
-  result: LabResult
 }
 
 export interface MedicationInput {

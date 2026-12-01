@@ -12,7 +12,7 @@ const route = useRoute()
 const modules: { name: string; scope: string; species: string; to?: string }[] = [
   { name: 'Hato', scope: 'Especies, razas, lotes, animales, pesajes y becerros para venta.', species: 'Bovino y caprino', to: '/panel/hato' },
   { name: 'Reproducción', scope: 'Partos y alta de crías, con el semental como padre cuando se sabe.', species: 'Bovino y caprino', to: '/panel/reproduccion' },
-  { name: 'Sanidad', scope: 'Visitas del veterinario, eventos, tratamientos, retiros y pruebas de laboratorio.', species: 'Bovino y caprino', to: '/panel/sanidad' },
+  { name: 'Sanidad', scope: 'Visitas del veterinario, eventos (vacunas, baños, vitaminas), tratamientos y retiros.', species: 'Bovino y caprino', to: '/panel/sanidad' },
   { name: 'Ordeña', scope: 'Ordeña diaria: total de litros, cabras ordeñadas y lote de leche del día.', species: 'Solo caprino', to: '/panel/ordena' },
   { name: 'Quesería', scope: 'Tandas de canasta y panela con la leche del día, compras de asadero de proveedor, mermas y existencias.', species: 'Caprino; asadero de vaca, de proveedor', to: '/panel/queseria' },
   { name: 'Matanza de cabritos', scope: 'Jornadas en rastro o con matancero: peso vivo, canal y rendimiento, solo tras el retiro sanitario.', species: 'Solo caprino', to: '/panel/matanza' },

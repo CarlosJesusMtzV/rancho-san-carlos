@@ -9,8 +9,9 @@ public sealed class ReproductionController(ReproductionService reproduction) : C
 {
     [RequirePermission(Permissions.ReproRead)]
     [HttpGet("births")]
-    public Task<IReadOnlyList<BirthItem>> ListBirths([FromQuery] int? damId, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken cancellationToken) =>
-        reproduction.ListBirthsAsync(damId, from, to, cancellationToken);
+    public Task<IReadOnlyList<BirthItem>> ListBirths([FromQuery] int? damId, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to,
+        [FromQuery] string? q, [FromQuery] short? speciesId, [FromQuery] int? breedId, CancellationToken cancellationToken) =>
+        reproduction.ListBirthsAsync(damId, from, to, cancellationToken, q, speciesId, breedId);
 
     [RequirePermission(Permissions.ReproWrite)]
     [HttpPost("births")]

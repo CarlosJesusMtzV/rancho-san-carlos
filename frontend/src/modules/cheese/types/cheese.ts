@@ -22,12 +22,51 @@ export interface CheeseCatalog {
   suppliers: CheeseSupplier[]
 }
 
-export interface AvailableMilkLot {
+export type MilkSource = 'own' | 'purchase'
+
+/** Leche disponible para una tanda: ordeña propia o compra de leche. */
+export interface AvailableMilk {
+  source: MilkSource
   id: number
   code: string
-  collectionDate: string
+  date: string
   totalLiters: number
+  usedLiters: number
+  availableLiters: number
   goatCount: number
+  supplierName: string | null
+}
+
+/** Leche que usó una tanda. */
+export interface BatchMilk {
+  source: MilkSource
+  sourceId: number
+  code: string
+  date: string
+  liters: number
+  goatCount: number
+  supplierName: string | null
+}
+
+export interface MilkPurchase {
+  id: number
+  code: string
+  supplierId: number
+  supplierName: string
+  purchaseDate: string
+  liters: number
+  usedLiters: number
+  pricePerLiter: number
+  total: number
+  notes: string | null
+}
+
+export interface MilkPurchaseInput {
+  supplierId: number
+  purchaseDate: string
+  liters: number
+  pricePerLiter: number
+  notes: string | null
 }
 
 export interface BatchOutput {
@@ -44,10 +83,9 @@ export interface BatchOutput {
 export interface CheeseBatch {
   id: number
   code: string
-  milkLotId: number
-  milkLotCode: string
-  collectionDate: string
-  milkLotLiters: number
+  milk: BatchMilk[]
+  ownLiters: number
+  purchasedLiters: number
   madeOn: string
   expiresOn: string
   litersUsed: number
@@ -114,7 +152,7 @@ export interface StockAdjustment {
 export interface BatchInput {
   madeOn: string
   expiresOn: string
-  litersUsed: number
+  milk: { milkLotId?: number; milkPurchaseId?: number; liters: number }[]
   outputs: { productId: number; quantity: number }[]
   notes: string | null
 }

@@ -342,9 +342,9 @@ public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentU
         }
 
         var treatments = await BuildTreatmentsAsync(request.Treatments ?? [], cancellationToken);
-        if (treatments.Count == 0 && eventType is HealthEventTypes.Vaccination or HealthEventTypes.Deworming)
+        if (treatments.Count == 0 && eventType is HealthEventTypes.Vaccination or HealthEventTypes.Deworming or HealthEventTypes.Vitamins)
         {
-            throw ApiException.Unprocessable("Una vacunación o desparasitación necesita al menos un medicamento.");
+            throw ApiException.Unprocessable("Una vacunación, desparasitación, baño o aplicación de vitaminas necesita al menos un producto.");
         }
 
         var animalIds = animals.Select(animal => animal.Id).ToList();
@@ -591,90 +591,6 @@ public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentU
                 row.MeatAllowedFrom))
             .ToList();
     }
-
-    // ------------------------------------------------------------------ Laboratorio
-
-    public async Task<IReadOnlyList<LabTestItem>> ListLabTestsAsync(int? animalId, string? result, CancellationToken cancellationToken)
-    {
-        var tests = db.LabTests.AsNoTracking();
-        if (animalId is { } id)
-        {
-            tests = tests.Where(test => test.AnimalId == id);
-        }
-
-        if (TextInput.Clean(result) is { } wanted)
-        {
-            if (!LabResults.All.Contains(wanted))
-            {
-                throw ApiException.BadRequest("El resultado debe ser pending, negative, positive o suspect.");
-            }
-
-            tests = tests.Where(test => test.Result == wanted);
-        }
-
-        return await tests
-            .OrderByDescending(test => test.SampleDate).ThenByDescending(test => test.Id)
-            .Select(test => new LabTestItem(test.Id, test.AnimalId, test.Animal.VisualTag, test.SampleDate, test.TestType, test.LabName, test.Result))
-            .ToListAsync(cancellationToken);
-    }
-
-    public async Task<LabTestItem> CreateLabTestAsync(CreateLabTestRequest request, CancellationToken cancellationToken)
-    {
-        var sampleDate = request.SampleDate ?? throw ApiException.BadRequest("Indica la fecha de la muestra.");
-        var testType = TextInput.Clean(request.TestType) ?? throw ApiException.BadRequest("Escribe el tipo de prueba.");
-        var labName = TextInput.Clean(request.LabName);
-        if (testType.Length > 40)
-        {
-            throw ApiException.BadRequest("El tipo de prueba admite hasta 40 caracteres.");
-        }
-
-        if (labName?.Length > 120)
-        {
-            throw ApiException.BadRequest("El laboratorio admite hasta 120 caracteres.");
-        }
-
-        var animal = await db.Animals.AsNoTracking()
-            .Where(item => item.Id == request.AnimalId)
-            .Select(item => new { item.Id, item.BirthDate })
-            .FirstOrDefaultAsync(cancellationToken)
-            ?? throw ApiException.NotFound("El animal no existe.");
-
-        if (sampleDate > RanchClock.Today)
-        {
-            throw ApiException.Unprocessable("La fecha de la muestra no puede ser futura.");
-        }
-
-        if (animal.BirthDate is { } birth && sampleDate < birth)
-        {
-            throw ApiException.Unprocessable("La fecha de la muestra no puede ser anterior al nacimiento.");
-        }
-
-        var test = new LabTest { AnimalId = animal.Id, SampleDate = sampleDate, TestType = testType, LabName = labName };
-        db.LabTests.Add(test);
-        await db.SaveChangesAsync(cancellationToken);
-        return await GetLabTestAsync(test.Id, cancellationToken);
-    }
-
-    public async Task<LabTestItem> SetLabResultAsync(int id, LabTestResultRequest request, CancellationToken cancellationToken)
-    {
-        var result = TextInput.Clean(request.Result);
-        if (result is null || !LabResults.All.Contains(result))
-        {
-            throw ApiException.BadRequest("El resultado debe ser pendiente, negativo, positivo o sospechoso.");
-        }
-
-        var test = await db.LabTests.FirstOrDefaultAsync(item => item.Id == id, cancellationToken)
-            ?? throw ApiException.NotFound("La prueba no existe.");
-        test.Result = result;
-        await db.SaveChangesAsync(cancellationToken);
-        return await GetLabTestAsync(test.Id, cancellationToken);
-    }
-
-    private async Task<LabTestItem> GetLabTestAsync(int id, CancellationToken cancellationToken) =>
-        await db.LabTests.AsNoTracking()
-            .Where(test => test.Id == id)
-            .Select(test => new LabTestItem(test.Id, test.AnimalId, test.Animal.VisualTag, test.SampleDate, test.TestType, test.LabName, test.Result))
-            .FirstAsync(cancellationToken);
 
     // ------------------------------------------------------------------ Utilidades
 

@@ -16,10 +16,41 @@ public sealed class CheeseController(CheeseService cheese) : ControllerBase
     public async Task<ActionResult<CheeseSupplier>> CreateSupplier(CreateSupplierRequest request, CancellationToken cancellationToken) =>
         StatusCode(StatusCodes.Status201Created, await cheese.CreateSupplierAsync(request, cancellationToken));
 
+    /// <summary>Leche disponible para una tanda: ordeñas propias y compras de leche con litros sin usar.</summary>
     [RequirePermission(Permissions.CheeseRead)]
     [HttpGet("milk-lots")]
-    public Task<IReadOnlyList<AvailableMilkLot>> ListMilkLots(CancellationToken cancellationToken) =>
-        cheese.ListAvailableMilkLotsAsync(cancellationToken);
+    public Task<IReadOnlyList<AvailableMilk>> ListMilk([FromQuery] DateOnly? madeOn, [FromQuery] int? batchId, CancellationToken cancellationToken) =>
+        cheese.ListAvailableMilkAsync(madeOn, batchId, cancellationToken);
+
+    [RequirePermission(Permissions.CheeseRead)]
+    [HttpGet("milk-purchases")]
+    public Task<IReadOnlyList<MilkPurchaseItem>> ListMilkPurchases([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken cancellationToken) =>
+        cheese.ListMilkPurchasesAsync(from, to, cancellationToken);
+
+    [RequirePermission(Permissions.CheeseRead)]
+    [HttpGet("milk-purchases/{id:int}", Name = nameof(GetMilkPurchase))]
+    public Task<MilkPurchaseItem> GetMilkPurchase(int id, CancellationToken cancellationToken) => cheese.GetMilkPurchaseAsync(id, cancellationToken);
+
+    [RequirePermission(Permissions.CheesePurchases)]
+    [HttpPost("milk-purchases")]
+    public async Task<ActionResult<MilkPurchaseItem>> CreateMilkPurchase(SaveMilkPurchaseRequest request, CancellationToken cancellationToken)
+    {
+        var purchase = await cheese.CreateMilkPurchaseAsync(request, cancellationToken);
+        return CreatedAtRoute(nameof(GetMilkPurchase), new { id = purchase.Id }, purchase);
+    }
+
+    [RequirePermission(Permissions.CheesePurchases)]
+    [HttpPut("milk-purchases/{id:int}")]
+    public Task<MilkPurchaseItem> UpdateMilkPurchase(int id, SaveMilkPurchaseRequest request, CancellationToken cancellationToken) =>
+        cheese.UpdateMilkPurchaseAsync(id, request, cancellationToken);
+
+    [RequirePermission(Permissions.CheeseDelete)]
+    [HttpDelete("milk-purchases/{id:int}")]
+    public async Task<IActionResult> DeleteMilkPurchase(int id, CancellationToken cancellationToken)
+    {
+        await cheese.DeleteMilkPurchaseAsync(id, cancellationToken);
+        return NoContent();
+    }
 
     [RequirePermission(Permissions.CheeseRead)]
     [HttpGet("batches")]

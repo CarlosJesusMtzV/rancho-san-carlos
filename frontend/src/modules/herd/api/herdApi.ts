@@ -6,6 +6,7 @@ import type {
   AnimalQuery,
   BreedItem,
   CalfSaleCandidate,
+  KidSaleCandidate,
   CreateAnimalInput,
   HerdCatalog,
   LotItem,
@@ -54,6 +55,11 @@ export async function addWeight(id: number, input: { weighedOn: string; weightKg
 
 export async function deleteWeight(id: number, weightId: number): Promise<void> {
   await http.delete(`${base}/animals/${id}/weights/${weightId}`)
+}
+
+/** Cabritos machos hacia la venta en pie (40 días u 8 kg). */
+export async function getKidSaleCandidates(): Promise<KidSaleCandidate[]> {
+  return (await http.get<KidSaleCandidate[]>(`${base}/kid-sale-candidates`)).data
 }
 
 export async function getCalfSaleCandidates(): Promise<CalfSaleCandidate[]> {

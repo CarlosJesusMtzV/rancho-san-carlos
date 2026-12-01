@@ -18,6 +18,18 @@ export interface BirthItem {
   stillbornCount: number
   complications: string | null
   offspring: OffspringItem[]
+  damName: string | null
+  damBreedName: string | null
+}
+
+/** Filtros de la lista de partos: madre exacta, búsqueda por arete o nombre de la madre, especie, raza y fechas. */
+export interface BirthQuery {
+  damId?: number
+  q?: string
+  speciesId?: 1 | 2
+  breedId?: number
+  from?: string
+  to?: string
 }
 
 export interface OffspringInput {

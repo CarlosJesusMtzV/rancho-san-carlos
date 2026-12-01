@@ -20,8 +20,8 @@ const deletingId = ref<number | null>(null)
 const batchColumns = [
   { key: 'code' as const, label: 'Tanda' },
   { key: 'madeOn' as const, label: 'Elaboración' },
-  { key: 'collectionDate' as const, label: 'Ordeña' },
-  { key: 'litersUsed' as const, label: 'Leche' },
+  { key: 'milk' as const, label: 'Leche' },
+  { key: 'litersUsed' as const, label: 'Litros' },
   { key: 'outputs' as const, label: 'Salió' },
   { key: 'expiresOn' as const, label: 'Caducidad' },
 ]
@@ -86,11 +86,15 @@ onMounted(load)
         <UiTable v-else label="Tandas de queso" :columns="batchColumns" :rows="batches">
           <template #cell-code="{ row }"><RouterLink class="panel-link" :to="{ name: 'cheese-batch', params: { id: row.id } }">{{ row.code }}</RouterLink></template>
           <template #cell-madeOn="{ row }">{{ formatDate(row.madeOn) }}</template>
-          <template #cell-collectionDate="{ row }">
-            <RouterLink v-if="can('milking.read')" class="panel-link" :to="{ name: 'milking-day', params: { id: row.milkLotId } }">{{ formatDate(row.collectionDate) }}</RouterLink>
-            <template v-else>{{ formatDate(row.collectionDate) }}</template>
+          <template #cell-milk="{ row }">
+            <template v-for="(item, index) in row.milk" :key="`${item.source}-${item.sourceId}`">
+              <template v-if="index">, </template>
+              <RouterLink v-if="item.source === 'own' && can('milking.read')" class="panel-link" :to="{ name: 'milking-day', params: { id: item.sourceId } }">ordeña {{ formatDate(item.date) }}</RouterLink>
+              <template v-else-if="item.source === 'own'">ordeña {{ formatDate(item.date) }}</template>
+              <template v-else>comprada a {{ item.supplierName }}</template>
+            </template>
           </template>
-          <template #cell-litersUsed="{ row }">{{ row.litersUsed }} L</template>
+          <template #cell-litersUsed="{ row }">{{ row.litersUsed }} L<span v-if="row.purchasedLiters" class="panel-muted"> ({{ row.purchasedLiters }} comprados)</span></template>
           <template #cell-outputs="{ row }">{{ row.outputs.map((output) => `${formatQuantity(output.quantity, output.saleUnit)} de ${output.productName.toLowerCase()}`).join(', ') }}</template>
           <template #cell-expiresOn="{ row }">{{ formatDate(row.expiresOn) }}</template>
         </UiTable>

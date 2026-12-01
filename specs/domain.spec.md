@@ -15,10 +15,10 @@ Sistema de gestión del negocio familiar en Castaños, Coahuila. Sustituye por c
 | --- | --- | --- |
 | R1 | Solo hay dos especies: Bovino (1) y Caprino (2). | `ck_species_catalog` |
 | R2 | El bovino es únicamente para carne y se vende vivo: becerros de unos 8 meses y 150 kg. | `species.production_purpose`, `v_calf_sale_candidates` |
-| R3 | El caprino da cabritos y leche. Los cabritos se venden en pie o sacrificados y pelados (en canal). | `species.production_purpose`, `kid_slaughters` |
-| R4 | Solo se ordeñan cabras hembra. Canasta y panela son de leche de cabra propia; el asadero se compra hecho (leche de vaca) y no se elabora ni se presenta como propio. | `ck_milk_records_goats_only`, llave compuesta `(animal_id, species_id)`, `tg_milk_records_check` |
+| R3 | El caprino da cabritos y leche. Los cabritos machos se venden en pie (listos con 40 días de pura leche u 8 kg; $300/kg en pie en 2026-12) o sacrificados y pelados (en canal). Las cabras hembra no se venden en pie: se quedan en el hato. | `species.production_purpose`, `kid_slaughters`, `v_kid_sale_candidates`, servicio de Ventas |
+| R4 | Solo se ordeñan cabras hembra. Canasta y panela son solo de leche de cabra: la ordeña del rancho y leche de cabra comprada a otros productores (`milk_purchases`); el asadero se compra hecho (leche de vaca) y no se elabora ni se presenta como propio. | `ck_milk_records_goats_only`, llave compuesta `(animal_id, species_id)`, `tg_milk_records_check` |
 | R5 | La raza y la situación de un animal son de su misma especie. | Llaves compuestas en `animals` |
-| R6 | Toda tanda de queso proviene de la leche de un solo día, con una tanda por día y sin usar más litros de los ordeñados. | `cheese_batches.milk_lot_id NOT NULL`, `uq_cheese_batches_milk_lot_active`, `tg_cheese_batches_check`, `tg_milk_lots_cheese_check` |
+| R6 | Toda tanda de queso registra su leche: una o más ordeñas propias y compras de leche de cabra del día de la tanda o de hasta 2 días antes, sin usar más litros de los que hubo (una ordeña o compra puede repartirse entre tandas). | `cheese_batch_milk`, `tg_cheese_batch_milk_check`, `tg_milk_lots_cheese_check`, `tg_milk_purchases_cheese_check` |
 | R7 | Un animal vivo o una canal están en un solo pedido vigente (no cancelado). | `tg_order_items_check` |
 | R8 | Solo se sacrifican cabritos; nunca bovinos. Sin despiece: la canal se vende entera. | Llave compuesta y `ck_kid_slaughters_goats_only` |
 | R9 | Un animal inactivo lleva fecha de salida; un cabrito sacrificado queda `slaughtered`. | `ck_animals_exit`; el estado lo actualiza el servicio de matanza |
@@ -53,7 +53,7 @@ El catálogo vive en `products` (`database.sql`) y, mientras no exista la API, s
 | Orden | Módulo | Tablas principales | Especie |
 | --- | --- | --- | --- |
 | 1 | Hato | `species`, `breeds`, `animal_lots`, `animals`, `weight_records` | Ambas |
-| 2 | Sanidad | `vet_visits`, `health_events`, `treatments`, `lab_tests`, medicamentos en `supplies` | Ambas |
+| 2 | Sanidad | `vet_visits`, `health_events`, `treatments`, medicamentos en `supplies` | Ambas |
 | 3 | Reproducción | `birth_events` (con padre opcional), crías en `animals` | Ambas |
 | 4 | Ordeña | `milk_lots`, `milk_records` | Caprino |
 | 5 | Quesería | `products`, `cheese_batches`, `cheese_batch_outputs`, `cheese_purchases`, `cheese_stock_adjustments` | Caprino; asadero de proveedor |
@@ -69,8 +69,8 @@ Confirmadas con la familia el 2026-11-10:
 
 | Decisión | Resultado |
 | --- | --- |
-| Origen de la leche | Canasta y panela, solo de leche de cabra propia. El asadero se compra (ver Quesería, 2026-11-13). |
-| Venta de cabritos | En pie o sacrificados y pelados (en canal). |
+| Origen de la leche | Canasta y panela, solo de leche de cabra: ordeña propia y leche de cabra comprada a productores (2026-12-01). Una tanda usa leche del día o de hasta 2 días antes. El asadero se compra (ver Quesería, 2026-11-13). |
+| Venta de cabritos | Solo machos, en pie o sacrificados y pelados (en canal). Listos para venta en pie a los 40 días de pura leche o con 8 a 10 kg. |
 | Venta de becerros | Vivos, con edad promedio de 8 meses y peso aproximado de 150 kg. |
 | Sellos del sitio | No había certificaciones oficiales. Se retiraron SINIIGA, SENASICA, NOM-051 y «Hato libre» porque el público los leería como certificaciones; se sustituyeron por compromisos propios. Si alguno se obtiene, se agrega de nuevo. |
 | Número de tablas | La materia no fija mínimo ni máximo. Se conservan RH, compras, finanzas y equipo por ahora; pueden retirarse si no se usan. |

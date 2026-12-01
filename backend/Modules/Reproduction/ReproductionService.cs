@@ -11,7 +11,9 @@ public sealed class ReproductionService(TecNMDbContext db)
 {
     private const int MaxOffspring = 6;
 
-    public async Task<IReadOnlyList<BirthItem>> ListBirthsAsync(int? damId, DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
+    /// <summary>Partos con filtros: madre exacta, búsqueda por arete o nombre de la madre, especie y raza de la madre, y fechas.</summary>
+    public async Task<IReadOnlyList<BirthItem>> ListBirthsAsync(
+        int? damId, DateOnly? from, DateOnly? to, CancellationToken cancellationToken, string? q = null, short? speciesId = null, int? breedId = null)
     {
         if (from > to)
         {
@@ -22,6 +24,24 @@ public sealed class ReproductionService(TecNMDbContext db)
         if (damId is { } dam)
         {
             births = births.Where(birth => birth.DamId == dam);
+        }
+
+        if (TextInput.Clean(q) is { } term)
+        {
+            var pattern = $"%{term.ToLower()}%";
+            births = births.Where(birth => EF.Functions.Like(birth.Dam.VisualTag.ToLower(), pattern)
+                || (birth.Dam.Name != null && EF.Functions.Like(birth.Dam.Name.ToLower(), pattern))
+                || (birth.Dam.OfficialTag != null && EF.Functions.Like(birth.Dam.OfficialTag, pattern)));
+        }
+
+        if (speciesId is { } species)
+        {
+            births = births.Where(birth => birth.Dam.SpeciesId == species);
+        }
+
+        if (breedId is { } breed)
+        {
+            births = births.Where(birth => birth.Dam.BreedId == breed);
         }
 
         if (from is { } start)
@@ -195,7 +215,7 @@ public sealed class ReproductionService(TecNMDbContext db)
     private static async Task<List<BirthItem>> LoadBirthsAsync(IQueryable<BirthEvent> query, CancellationToken cancellationToken)
     {
         var births = await query.AsNoTracking()
-            .Include(birth => birth.Dam)
+            .Include(birth => birth.Dam).ThenInclude(dam => dam.Breed)
             .Include(birth => birth.Sire)
             .Include(birth => birth.Offspring)
             .OrderByDescending(birth => birth.BirthDate).ThenByDescending(birth => birth.Id)
@@ -217,7 +237,9 @@ public sealed class ReproductionService(TecNMDbContext db)
                 birth.Offspring
                     .OrderBy(animal => animal.VisualTag)
                     .Select(animal => new OffspringItem(animal.Id, animal.VisualTag, animal.Sex, animal.BirthWeightKg))
-                    .ToList()))
+                    .ToList(),
+                birth.Dam.Name,
+                birth.Dam.Breed.Name))
             .ToList();
     }
 }

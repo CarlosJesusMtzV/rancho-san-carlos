@@ -56,16 +56,6 @@ public sealed class TreatmentConfiguration : IEntityTypeConfiguration<Treatment>
     }
 }
 
-public sealed class LabTestConfiguration : IEntityTypeConfiguration<LabTest>
-{
-    public void Configure(EntityTypeBuilder<LabTest> builder)
-    {
-        builder.ToTable("lab_tests");
-        builder.HasOne(test => test.Animal).WithMany().HasForeignKey(test => test.AnimalId);
-        builder.HasQueryFilter(test => test.DeletedAt == null);
-    }
-}
-
 public sealed class ActiveWithdrawalConfiguration : IEntityTypeConfiguration<ActiveWithdrawal>
 {
     public void Configure(EntityTypeBuilder<ActiveWithdrawal> builder)

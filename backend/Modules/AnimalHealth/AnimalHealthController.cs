@@ -67,19 +67,4 @@ public sealed class AnimalHealthController(AnimalHealthService health) : Control
     [HttpGet("withdrawals")]
     public Task<IReadOnlyList<ActiveWithdrawalItem>> ListWithdrawals(CancellationToken cancellationToken) =>
         health.ListWithdrawalsAsync(cancellationToken);
-
-    [RequirePermission(Permissions.HealthRead)]
-    [HttpGet("lab-tests")]
-    public Task<IReadOnlyList<LabTestItem>> ListLabTests([FromQuery] int? animalId, [FromQuery] string? result, CancellationToken cancellationToken) =>
-        health.ListLabTestsAsync(animalId, result, cancellationToken);
-
-    [RequirePermission(Permissions.HealthWrite)]
-    [HttpPost("lab-tests")]
-    public async Task<ActionResult<LabTestItem>> CreateLabTest(CreateLabTestRequest request, CancellationToken cancellationToken) =>
-        StatusCode(StatusCodes.Status201Created, await health.CreateLabTestAsync(request, cancellationToken));
-
-    [RequirePermission(Permissions.HealthWrite)]
-    [HttpPut("lab-tests/{id:int}/result")]
-    public Task<LabTestItem> SetLabResult(int id, LabTestResultRequest request, CancellationToken cancellationToken) =>
-        health.SetLabResultAsync(id, request, cancellationToken);
 }

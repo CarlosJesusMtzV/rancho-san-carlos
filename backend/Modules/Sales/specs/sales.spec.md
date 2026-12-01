@@ -19,8 +19,8 @@ Fuera de alcance: cotizaciones (`quote` queda sin uso), timbrado CFDI, envíos c
 | # | Regla | Error |
 | --- | --- | --- |
 | V1 | Cada pedido tiene cliente, fecha (no futura) y al menos un renglón. Un encargo puede llevar fecha estimada de entrega, no anterior al pedido. | 400 / 404 / 422 |
-| V2 | Queso: solo de una entrada con existencia suficiente y sin caducar en la fecha del pedido; piezas enteras; el producto es el de la entrada. | 409 / 422 |
-| V3 | Ganado en pie: animal activo de la especie del producto (becerro bovino, cabrito caprino), sin retiro de carne en la fecha del pedido y sin otro pedido vigente; kg en pie de 0.01 a 1,000. | 409 / 422 |
+| V2 | Queso: solo de una entrada con existencia suficiente y sin caducar en la fecha del pedido; piezas enteras; el producto es el de la entrada. Un renglón de queso por kilo puede llevar `pieces` (1 a 1,000): cuántas piezas se pesaron (ej. 15 piezas, 76.4 kg); el cobro sigue siendo por kilo. El queso por pieza no lleva `pieces` (400). | 400 / 409 / 422 |
+| V3 | Ganado en pie: animal activo de la especie del producto (becerro bovino, cabrito caprino), las cabras solo machos (las hembras se quedan en el hato y no aparecen disponibles), sin retiro de carne en la fecha del pedido y sin otro pedido vigente; kg en pie de 0.01 a 1,000. | 409 / 422 |
 | V4 | Canal: de una matanza vigente, sin otro pedido vigente; los kg son los de la canal registrada. | 409 / 422 |
 | V5 | Precios por unidad de 0 a 1,000,000 con dos decimales. El total es la suma de cantidad × precio (`v_order_totals`). | 422 |
 | V6 | Un encargo (`confirmed`) se puede editar. Al entregarlo se registra la fecha de entrega (no anterior al pedido ni futura), el pago completo con su forma (efectivo, transferencia, tarjeta o cheque) y los animales en pie quedan `sold` con esa fecha de salida. | 409 / 422 |
@@ -65,7 +65,7 @@ Available {
   animals: { animalId, visualTag, productId, productName, sex, ageMonths | null, lastWeightKg | null }[],
   carcasses: { slaughterId, visualTag, productId, carcassWeightKg, runDate }[]
 }
-OrderLine { id, kind: 'cheese' | 'animal' | 'carcass', productId, productName, saleUnit, source: 'batch' | 'purchase' | null, sourceId, label, quantity, unitPrice, total }
+OrderLine { id, kind: 'cheese' | 'animal' | 'carcass', productId, productName, saleUnit, source: 'batch' | 'purchase' | null, sourceId, label, quantity, unitPrice, total, pieces | null }
 OrderSummary {
   id, customerId, customerName, orderDate, estimatedDeliveryDate | null, status: 'confirmed' | 'delivered' | 'cancelled',
   deliveryType: 'pickup' | 'delivery', deliveredOn | null, itemCount, total, invoiceFolio | null
@@ -87,7 +87,7 @@ Peticiones:
 SaveCustomer { name, customerTypeId, rfc?, phone?, email?, address? }
 SaveOrder {
   customerId, orderDate, estimatedDeliveryDate?, deliveryType, deliveryAddress?, notes?,
-  items: { kind, source?, sourceId, quantity?, unitPrice }[],   // quantity: kg en pie; en canal se toma de la matanza
+  items: { kind, source?, sourceId, quantity?, unitPrice, pieces? }[],   // quantity: kg en pie; en canal se toma de la matanza; pieces: piezas de queso pesadas
   deliverNow?: { paymentMethod }                                   // venta en el momento: se entrega y cobra el mismo día
 }
 DeliverOrder { deliveredOn, paymentMethod }
@@ -103,3 +103,4 @@ SaveInvoice { fiscalFolio, issueDate, taxes? }
 5. Cancelar un encargo libera lo apartado; cancelar una venta entregada devuelve el animal al hato.
 6. La factura exige RFC del cliente, folio único y pedido entregado; con factura, la venta no se cancela.
 7. `GET /summary` suma lo entregado en el mes por tipo y cuenta los encargos pendientes.
+8. 15.4 kg de canasta en 3 piezas a $115 dan $1,771 y el renglón guarda 3 piezas; panela con piezas responde 400; vender en pie una cabra hembra responde 422 y no aparece disponible.

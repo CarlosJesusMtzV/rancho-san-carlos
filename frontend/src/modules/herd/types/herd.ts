@@ -129,3 +129,18 @@ export interface AnimalInput {
 export interface CreateAnimalInput extends AnimalInput {
   speciesId: SpeciesId
 }
+
+/** Cabrito macho hacia la venta en pie. lastWeightKg es el último pesaje o el peso al nacer. */
+export interface KidSaleCandidate {
+  animalId: number
+  visualTag: string
+  name: string | null
+  breedName: string
+  damTag: string | null
+  birthDate: string
+  ageDays: number
+  lastWeightKg: number | null
+  lastWeighedOn: string | null
+  meatAllowedFrom: string | null
+  reachedSaleTarget: boolean
+}

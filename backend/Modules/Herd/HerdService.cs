@@ -350,6 +350,38 @@ public sealed class HerdService(TecNMDbContext db)
             .ToList();
     }
 
+    // ------------------------------------------------------------------ Cabritos para venta
+
+    /// <summary>Cabritos machos hacia la venta en pie: 40 días de edad (de pura leche) u 8 kg. Las hembras se quedan.</summary>
+    public async Task<IReadOnlyList<KidSaleCandidateItem>> GetKidSaleCandidatesAsync(CancellationToken cancellationToken)
+    {
+        var rows = await db.KidSaleCandidates.AsNoTracking()
+            .OrderByDescending(row => row.ReachedSaleTarget)
+            .ThenByDescending(row => row.AgeDays)
+            .ThenBy(row => row.VisualTag)
+            .ToListAsync(cancellationToken);
+        var breedIds = rows.Select(row => row.BreedId).Distinct().ToList();
+        var damIds = rows.Where(row => row.DamId is not null).Select(row => row.DamId!.Value).Distinct().ToList();
+        var breeds = await db.Breeds.AsNoTracking().Where(breed => breedIds.Contains(breed.Id))
+            .ToDictionaryAsync(breed => breed.Id, breed => breed.Name, cancellationToken);
+        var dams = await db.Animals.AsNoTracking().Where(animal => damIds.Contains(animal.Id))
+            .ToDictionaryAsync(animal => animal.Id, animal => animal.VisualTag, cancellationToken);
+
+        return rows.Select(row => new KidSaleCandidateItem(
+                row.AnimalId,
+                row.VisualTag,
+                row.Name,
+                breeds.GetValueOrDefault(row.BreedId, ""),
+                row.DamId is { } damId ? dams.GetValueOrDefault(damId) : null,
+                row.BirthDate,
+                row.AgeDays,
+                row.LastWeightKg,
+                row.LastWeighedOn,
+                row.MeatAllowedFrom,
+                row.ReachedSaleTarget))
+            .ToList();
+    }
+
     // ------------------------------------------------------------------ Validación compartida
 
     private sealed record AnimalFields(

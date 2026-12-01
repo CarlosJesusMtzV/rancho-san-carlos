@@ -87,6 +87,8 @@ export interface OrderLine {
   quantity: number
   unitPrice: number
   total: number
+  /** Piezas de queso pesadas en un renglón por kilo. */
+  pieces?: number | null
 }
 
 export interface OrderSummary {
@@ -124,6 +126,7 @@ export interface OrderLineInput {
   sourceId: number
   quantity?: number
   unitPrice: number
+  pieces?: number | null
 }
 
 export interface OrderInput {

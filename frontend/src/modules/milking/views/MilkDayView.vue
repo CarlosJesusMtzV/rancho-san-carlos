@@ -107,7 +107,7 @@ onMounted(load)
         <strong v-else>{{ day.cheeseBatch.code }}</strong>
         usó {{ day.cheeseBatch.litersUsed }} L de esta ordeña: el total no puede ser menor y la ordeña no se elimina mientras exista la tanda.
       </UiAlert>
-      <p v-else-if="can('cheese.produce')"><RouterLink class="panel-link" :to="{ name: 'cheese-batch-new', query: { ordena: day.id } }">Hacer tanda de queso con esta leche</RouterLink></p>
+      <p v-else-if="can('cheese.produce')"><RouterLink class="panel-link" :to="{ name: 'cheese-batch-new', query: { fecha: day.collectionDate, ordena: day.id } }">Hacer tanda de queso con esta leche</RouterLink></p>
 
       <UiCard title="Datos de la ordeña" description="La fecha no cambia; si fue otro día, elimínala y regístrala de nuevo.">
         <form class="stack" novalidate @submit.prevent="save">

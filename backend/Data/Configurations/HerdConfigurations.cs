@@ -71,3 +71,12 @@ public sealed class CalfSaleCandidateConfiguration : IEntityTypeConfiguration<Ca
         builder.HasNoKey();
     }
 }
+
+public sealed class KidSaleCandidateConfiguration : IEntityTypeConfiguration<KidSaleCandidate>
+{
+    public void Configure(EntityTypeBuilder<KidSaleCandidate> builder)
+    {
+        builder.ToView("v_kid_sale_candidates");
+        builder.HasNoKey();
+    }
+}

@@ -10,6 +10,7 @@ const zones: { prefix: string; read: string[]; write?: string[] }[] = [
   { prefix: '/panel/reproduccion', read: ['repro.read'], write: ['repro.write'] },
   { prefix: '/panel/ordena', read: ['milking.read'] },
   { prefix: '/panel/queseria/compras', read: ['cheese.purchases'] },
+  { prefix: '/panel/queseria/leche', read: ['cheese.read'], write: ['cheese.purchases'] },
   { prefix: '/panel/queseria', read: ['cheese.read'], write: ['cheese.produce'] },
   { prefix: '/panel/matanza', read: ['slaughter.read'], write: ['slaughter.write'] },
   { prefix: '/panel/ventas', read: ['sales.cheese', 'sales.livestock'] },

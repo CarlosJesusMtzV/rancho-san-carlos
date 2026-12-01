@@ -26,7 +26,7 @@ export const pillars = [
 ]
 
 export const craftFeatures = [
-  { title: 'Leche de cabra propia', text: 'Canasta y panela elaborados con la ordeña diaria de nuestro hato caprino.' },
+  { title: 'Solo leche de cabra', text: 'Canasta y panela con la ordeña diaria de nuestro hato y leche de cabra de productores de la región.' },
   { title: 'Cadena de frío', text: 'Conservación de 2 °C a 6 °C desde la cremería hasta la entrega.' },
   { title: 'Corteza a la vista', text: 'La etiqueta deja ver el relieve auténtico del tejido de la canasta.' },
   { title: 'Lote identificado', text: 'Cada rueda lleva su lote, fecha de elaboración y caducidad.' },

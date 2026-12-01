@@ -1,13 +1,15 @@
 import { http } from '../../../shared/api/http'
 import type {
   AdjustmentInput,
-  AvailableMilkLot,
+  AvailableMilk,
   BatchInput,
   CheeseBatch,
   CheeseCatalog,
   CheesePurchase,
   CheeseSummary,
   CheeseSupplier,
+  MilkPurchase,
+  MilkPurchaseInput,
   PurchaseInput,
   StockAdjustment,
   StockItem,
@@ -23,8 +25,29 @@ export async function createSupplier(input: { name: string; phone: string | null
   return (await http.post<CheeseSupplier>(`${base}/suppliers`, input)).data
 }
 
-export async function listMilkLots(): Promise<AvailableMilkLot[]> {
-  return (await http.get<AvailableMilkLot[]>(`${base}/milk-lots`)).data
+/** Leche con litros sin usar para una tanda de ese día (de ese día o hasta 2 días antes). */
+export async function listAvailableMilk(madeOn: string, batchId?: number): Promise<AvailableMilk[]> {
+  return (await http.get<AvailableMilk[]>(`${base}/milk-lots`, { params: { madeOn, batchId } })).data
+}
+
+export async function listMilkPurchases(query: { from?: string; to?: string } = {}): Promise<MilkPurchase[]> {
+  return (await http.get<MilkPurchase[]>(`${base}/milk-purchases`, { params: query })).data
+}
+
+export async function getMilkPurchase(id: number): Promise<MilkPurchase> {
+  return (await http.get<MilkPurchase>(`${base}/milk-purchases/${id}`)).data
+}
+
+export async function createMilkPurchase(input: MilkPurchaseInput): Promise<MilkPurchase> {
+  return (await http.post<MilkPurchase>(`${base}/milk-purchases`, input)).data
+}
+
+export async function updateMilkPurchase(id: number, input: MilkPurchaseInput): Promise<MilkPurchase> {
+  return (await http.put<MilkPurchase>(`${base}/milk-purchases/${id}`, input)).data
+}
+
+export async function deleteMilkPurchase(id: number): Promise<void> {
+  await http.delete(`${base}/milk-purchases/${id}`)
 }
 
 export async function listBatches(): Promise<CheeseBatch[]> {
@@ -35,7 +58,7 @@ export async function getBatch(id: number): Promise<CheeseBatch> {
   return (await http.get<CheeseBatch>(`${base}/batches/${id}`)).data
 }
 
-export async function createBatch(input: BatchInput & { milkLotId: number }): Promise<CheeseBatch> {
+export async function createBatch(input: BatchInput): Promise<CheeseBatch> {
   return (await http.post<CheeseBatch>(`${base}/batches`, input)).data
 }
 

@@ -27,7 +27,8 @@ public sealed record OrderLine(
     string Label,
     decimal Quantity,
     decimal UnitPrice,
-    decimal Total);
+    decimal Total,
+    short? Pieces = null);
 
 public sealed record OrderSummary(
     int Id,
@@ -70,7 +71,8 @@ public sealed record SalesSummary(decimal MonthTotal, SalesByKind MonthByKind, i
 
 public sealed record SaveCustomerRequest(string? Name, int? CustomerTypeId, string? Rfc, string? Phone, string? Email, string? Address);
 
-public sealed record OrderLineRequest(string? Kind, string? Source, int? SourceId, decimal? Quantity, decimal? UnitPrice);
+/// <summary>Renglón pedido. Pieces: cuántas piezas de queso se pesaron (solo queso por kilo).</summary>
+public sealed record OrderLineRequest(string? Kind, string? Source, int? SourceId, decimal? Quantity, decimal? UnitPrice, short? Pieces = null);
 
 public sealed record DeliverNowRequest(string? PaymentMethod);
 

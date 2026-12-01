@@ -7,6 +7,7 @@ import { UiAlert, UiBasePage, UiButton, UiCard, UiField, UiLoadError } from '../
 import { todayIso } from '../../../shared/utils/format'
 import { getHerdCatalog, listAnimals, type AnimalSummary, type BreedItem, type LotItem } from '../../herd'
 import { createBirth } from '../api/reproductionApi'
+import DamPicker from '../components/DamPicker.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -36,13 +37,6 @@ const form = reactive({ damId: '', sireId: '', birthDate: today, stillborn: '0',
 
 const dam = computed(() => females.value.find((female) => String(female.id) === form.damId) ?? null)
 const tagWithName = (animal: AnimalSummary) => (animal.name ? `${animal.visualTag} · ${animal.name}` : animal.visualTag)
-const damOptions = computed(() => [
-  { value: '', label: 'Selecciona la madre' },
-  ...females.value.map((female) => ({
-    value: String(female.id),
-    label: `${tagWithName(female)} · ${female.speciesId === 1 ? 'Vaca' : 'Chiva'}`,
-  })),
-])
 const sireOptions = computed(() => [
   { value: '', label: 'Desconocido' },
   ...sires.value.filter((sire) => sire.speciesId === dam.value?.speciesId).map((sire) => ({ value: String(sire.id), label: tagWithName(sire) })),
@@ -79,7 +73,7 @@ async function load(): Promise<void> {
   loadError.value = ''
   try {
     const [femalePage, sirePage, catalog] = await Promise.all([
-      listAnimals({ sex: 'F', status: 'active', pageSize: 200 }),
+      listAnimals({ sex: 'F', status: 'active', pageSize: 500 }),
       listAnimals({ sex: 'M', sire: true, status: 'active', pageSize: 200 }),
       getHerdCatalog(),
     ])
@@ -161,7 +155,7 @@ onMounted(load)
 
       <UiCard title="Parto">
         <div class="panel-form">
-          <UiField v-model="form.damId" as="select" label="Madre *" :options="damOptions" />
+          <DamPicker v-model="form.damId" :females="females" :breeds="breeds" />
           <UiField v-model="form.birthDate" label="Fecha del parto *" type="date" :max="today" required />
           <UiField v-model="form.stillborn" label="Crías muertas al nacer" type="number" min="0" max="6" step="1" inputmode="numeric" />
           <UiField

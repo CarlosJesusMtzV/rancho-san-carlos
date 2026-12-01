@@ -39,9 +39,33 @@ public sealed class CheeseBatchConfiguration : IEntityTypeConfiguration<CheeseBa
     {
         builder.ToTable("cheese_batches");
         builder.Property(batch => batch.LitersUsed).HasPrecision(8, 2);
-        builder.HasOne(batch => batch.MilkLot).WithMany().HasForeignKey(batch => batch.MilkLotId);
+        builder.HasMany(batch => batch.Milk).WithOne(milk => milk.CheeseBatch).HasForeignKey(milk => milk.CheeseBatchId);
         builder.HasMany(batch => batch.Outputs).WithOne(output => output.CheeseBatch).HasForeignKey(output => output.CheeseBatchId);
         builder.HasQueryFilter(batch => batch.DeletedAt == null);
+    }
+}
+
+public sealed class CheeseBatchMilkConfiguration : IEntityTypeConfiguration<CheeseBatchMilk>
+{
+    public void Configure(EntityTypeBuilder<CheeseBatchMilk> builder)
+    {
+        builder.ToTable("cheese_batch_milk");
+        builder.Property(milk => milk.Liters).HasPrecision(8, 2);
+        builder.HasOne(milk => milk.MilkLot).WithMany().HasForeignKey(milk => milk.MilkLotId);
+        builder.HasOne(milk => milk.MilkPurchase).WithMany().HasForeignKey(milk => milk.MilkPurchaseId);
+        builder.HasQueryFilter(milk => milk.DeletedAt == null);
+    }
+}
+
+public sealed class MilkPurchaseConfiguration : IEntityTypeConfiguration<MilkPurchase>
+{
+    public void Configure(EntityTypeBuilder<MilkPurchase> builder)
+    {
+        builder.ToTable("milk_purchases");
+        builder.Property(purchase => purchase.Liters).HasPrecision(8, 2);
+        builder.Property(purchase => purchase.PricePerLiter).HasPrecision(8, 2);
+        builder.HasOne(purchase => purchase.Supplier).WithMany().HasForeignKey(purchase => purchase.SupplierId);
+        builder.HasQueryFilter(purchase => purchase.DeletedAt == null);
     }
 }
 

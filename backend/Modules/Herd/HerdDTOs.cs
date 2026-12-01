@@ -128,3 +128,17 @@ public sealed record CreateWeightRequest(DateOnly? WeighedOn, decimal? WeightKg,
 public sealed record CreateBreedRequest(short SpeciesId, string? Name, string? Purpose);
 
 public sealed record CreateLotRequest(short SpeciesId, string? Code, string? Description);
+
+/// <summary>Cabrito macho hacia la venta en pie. LastWeightKg es el último pesaje o, si no hay, el peso al nacer.</summary>
+public sealed record KidSaleCandidateItem(
+    int AnimalId,
+    string VisualTag,
+    string? Name,
+    string BreedName,
+    string? DamTag,
+    DateOnly BirthDate,
+    int AgeDays,
+    decimal? LastWeightKg,
+    DateOnly? LastWeighedOn,
+    DateOnly? MeatAllowedFrom,
+    bool ReachedSaleTarget);

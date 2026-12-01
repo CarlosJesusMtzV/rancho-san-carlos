@@ -64,8 +64,6 @@ public sealed record ActiveWithdrawalItem(
     DateOnly? MilkAllowedFrom,
     DateOnly? MeatAllowedFrom);
 
-public sealed record LabTestItem(int Id, int AnimalId, string VisualTag, DateOnly SampleDate, string TestType, string? LabName, string Result);
-
 public sealed record MedicationInput(
     int SupplyTypeId,
     string? CommercialName,
@@ -102,10 +100,6 @@ public sealed record CreateEventsRequest(
     IReadOnlyList<TreatmentInput>? Treatments,
     bool? AllActive = null,
     short? SpeciesId = null);
-
-public sealed record CreateLabTestRequest(int AnimalId, DateOnly? SampleDate, string? TestType, string? LabName);
-
-public sealed record LabTestResultRequest(string? Result);
 
 public sealed class HealthEventQuery
 {

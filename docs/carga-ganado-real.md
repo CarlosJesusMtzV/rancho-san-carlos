@@ -91,6 +91,30 @@ Get-Content datos-privados/ejemplo-cabras.sql -Raw | docker compose exec -T db p
 
 Se detiene sin cambiar nada si ya hay aretes `EJ-` o si ya hay ordeñas en esos 60 días.
 
+## Operación de ejemplo (opcional)
+
+Después de las cabras de ejemplo, `ejemplo-operacion.sql` llena el resto de los módulos con datos **de ejemplo**:
+
+| Módulo | Qué trae |
+| --- | --- |
+| Sanidad | Medicamentos básicos (vacunas, repelente pour-on, Bolfo spray, vitaminas ADE y complejo B, ivermectina, oxitetraciclina). En lo que va del año: vacuna de las vacas dos veces, baño repelente de la nuca a la cadera cada 4 semanas en temporada de mosca, Bolfo en las orejas cada 2 meses y vitaminas; a las cabras, vacuna, vitaminas y Bolfo antes de la temporada de ordeña. Una visita del veterinario al mes (revisiones, desparasitación de cabras, inyecciones a enfermos). |
+| Matanza | Unos 10 cabritos machos en 3 jornadas; las canales, vendidas a un restaurante a $350 el kilo (precio supuesto, cámbialo si no es el real), salvo la última. |
+| Hato | Pesaje de los cabritos machos; dos vendidos en pie a $300 el kilo. |
+| Quesería | Un día sí y otro no: compra de leche de cabra a $11 el litro a 3 productores y tanda de 115 a 120 kg con la ordeña de esos dos días; 20 panelas y el resto canasta. |
+| Ventas | Al día siguiente de cada tanda: Tienda 3B (unas 15 piezas de canasta, 70 a 80 kg, a $115 el kilo, por transferencia), tres tiendas chicas (una pieza de 4.9 a 5.6 kg a $115, en efectivo), el comprador de panela (10 panelas) y la gente que viene a la casa (unos 9 kg de canasta y 5 o 6 panelas a $120). Las panelas que sobran quedan como consumo propio. |
+
+Las fechas son relativas al día en que se genera; usa el mismo día que en las cabras de ejemplo:
+
+```bash
+python scripts/generar_ejemplo_operacion.py datos-privados/ejemplo-operacion.sql
+```
+
+```powershell
+Get-Content datos-privados/ejemplo-operacion.sql -Raw | docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1
+```
+
+Se detiene si no están las cabras de ejemplo, si ya existe el cliente «Tienda 3B» o si ya hay tandas en esas fechas.
+
 ## Después de cargar
 
 - Corrige en el panel los aretes `SA-…` y `SA-C…` cuando el animal tenga arete.

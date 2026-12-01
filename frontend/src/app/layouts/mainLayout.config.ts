@@ -28,6 +28,7 @@ export const sidebarNavigation: NavigationItem[] = [
     children: [
       { label: 'Animales', to: '/panel/hato' },
       { label: 'Becerros para venta', to: '/panel/hato/becerros' },
+      { label: 'Cabritos para venta', to: '/panel/hato/cabritos' },
       { label: 'Razas y situaciones', to: '/panel/hato/catalogos' },
     ],
   },
@@ -40,7 +41,6 @@ export const sidebarNavigation: NavigationItem[] = [
       { label: 'Visitas del veterinario', to: '/panel/sanidad/visitas' },
       { label: 'Historial', to: '/panel/sanidad/historial' },
       { label: 'Medicamentos', to: '/panel/sanidad/medicamentos' },
-      { label: 'Laboratorio', to: '/panel/sanidad/laboratorio' },
     ],
   },
   {
@@ -56,6 +56,7 @@ export const sidebarNavigation: NavigationItem[] = [
     children: [
       { label: 'Existencias', to: '/panel/queseria' },
       { label: 'Registrar tanda', to: '/panel/queseria/tandas/nueva' },
+      { label: 'Compras de leche', to: '/panel/queseria/leche' },
       { label: 'Comprar asadero', to: '/panel/queseria/compras/nueva' },
       { label: 'Historial', to: '/panel/queseria/historial' },
     ],

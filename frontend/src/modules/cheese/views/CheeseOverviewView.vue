@@ -107,7 +107,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <UiBasePage fluid title="Quesería" description="Canasta y panela de leche de cabra propia; asadero de proveedor para reventa.">
+  <UiBasePage fluid title="Quesería" description="Canasta y panela de leche de cabra (ordeña propia y leche comprada a productores); asadero de proveedor para reventa.">
     <template #actions>
       <div class="panel-toolbar">
         <RouterLink v-if="can('cheese.produce')" class="btn" :to="{ name: 'cheese-batch-new' }">Registrar tanda</RouterLink>
@@ -125,7 +125,7 @@ onMounted(async () => {
           <UiMetric
             :label="product.productName"
             :value="formatQuantity(product.available, product.saleUnit)"
-            :description="product.sku === 'QSO-ASA' ? 'De proveedor, leche de vaca' : 'Leche de cabra propia'"
+            :description="product.sku === 'QSO-ASA' ? 'De proveedor, leche de vaca' : 'Leche de cabra'"
           />
         </UiCard>
         <UiCard metric>

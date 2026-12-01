@@ -8,6 +8,7 @@ Registro de los animales del rancho, sus razas, situaciones de manejo y pesajes.
 - Animales: alta, edición, consulta, filtros y salida del hato (vendido, muerto o desechado).
 - Pesajes: historial por animal.
 - Becerros para venta: consulta de `v_calf_sale_candidates`.
+- Cabritos para venta: consulta de `v_kid_sale_candidates`: solo machos (no sementales) activos de menos de 6 meses y sin pedido; listos con 40 días de edad (de pura leche) o con un pesaje de 8 kg o más. Las hembras se quedan en el hato.
 
 Fuera de alcance: autenticación (las columnas `created_by`, `updated_by` y `deleted_by` quedan en nulo hasta que exista), instalaciones, partos (los registra Reproducción) y matanza (`slaughtered` lo asigna el módulo de Matanza).
 
@@ -66,6 +67,7 @@ Base: `/api/herd`. JSON en camelCase; fechas `YYYY-MM-DD`; pesos en kg con hasta
 | `POST /animals/{id}/weights` | 201 `WeightItem` | 400, 404, 409, 422 |
 | `DELETE /animals/{id}/weights/{weightId}` | 204 | 404 |
 | `GET /calf-sale-candidates` | 200 `CalfSaleCandidate[]` | — |
+| `GET /kid-sale-candidates` | 200 `KidSaleCandidate[]` | — |
 
 ### Filtros de `GET /animals`
 
@@ -103,6 +105,7 @@ CalfSaleCandidate {
   animalId, visualTag, officialTag | null, sex, lotCode | null, birthDate, ageMonths,
   lastWeightKg | null, lastWeighedOn | null, meatAllowedFrom | null, reachedSaleTarget
 }
+KidSaleCandidate { animalId, visualTag, name | null, breedName, damTag | null, birthDate, ageDays, lastWeightKg | null, lastWeighedOn | null, meatAllowedFrom | null, reachedSaleTarget }  // lastWeightKg: último pesaje o peso al nacer
 ```
 
 Peticiones:
@@ -145,4 +148,5 @@ CreateLot { speciesId, code, description? }
 7. Un segundo pesaje en la misma fecha responde 409; tras eliminar el primero, registrar esa fecha responde 201.
 8. Dar de baja como `dead` deja el animal fuera de `status=active`, visible con `status=inactive`; un pesaje posterior responde 409.
 9. `GET /calf-sale-candidates` incluye un becerro de 8 meses o de 150 kg con `reachedSaleTarget = true`.
+9b. `GET /kid-sale-candidates` lista solo cabritos machos: uno de 45 días está listo; uno de 20 días no, hasta que un pesaje marca 8 kg. Ni hembras ni becerros aparecen.
 10. Un error de PostgreSQL no se expone como excepción cruda.

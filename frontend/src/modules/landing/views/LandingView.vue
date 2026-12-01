@@ -81,8 +81,8 @@ const year = new Date().getFullYear()
           <h2>Tradición ganadera y pureza de origen: del rancho a tu mesa.</h2>
           <p class="lp-lead">
             En <strong>Rancho San Carlos</strong> criamos <strong>becerros</strong> para carne, que vendemos vivos, y
-            <strong>cabritos</strong>, en pie o en canal, en el semidesierto de Castaños, Coahuila. Solo con la leche de
-            nuestras cabras, en
+            <strong>cabritos</strong>, en pie o en canal, en el semidesierto de Castaños, Coahuila. Con leche de cabra
+            de nuestro hato y de productores de la región, en
             <strong>La Cremería San Carlos</strong> elaboramos <strong>queso canasta</strong> y
             <strong>queso panela</strong>. También vendemos <strong>queso asadero</strong> de leche de vaca, que
             compramos a un proveedor.

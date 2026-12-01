@@ -4,7 +4,7 @@ Sistema de gestión ganadera y quesera del negocio familiar en Castaños, Coahui
 
 - **Bovinos:** únicamente para carne; se venden vivos, becerros de unos 8 meses y 150 kg.
 - **Caprinos:** cabritos (en pie o en canal) y leche.
-- **Quesería:** queso canasta y panela de leche de cabra propia, trazables hasta su ordeña; queso asadero de leche de vaca comprado a un proveedor para reventa.
+- **Quesería:** queso canasta y panela de leche de cabra (ordeña propia y leche comprada a productores), trazables hasta su leche; queso asadero de leche de vaca comprado a un proveedor para reventa.
 
 | Ruta | Qué es |
 | --- | --- |
@@ -20,7 +20,7 @@ Sistema de gestión ganadera y quesera del negocio familiar en Castaños, Coahui
 | `/api/sales/...` | API del módulo Ventas ([spec](backend/Modules/Sales/specs/sales.spec.md)) |
 | `/api/auth/...`, `/api/users/...` | Inicio de sesión, roles y usuarios ([spec](backend/Modules/Access/specs/access.spec.md)) |
 
-Estado: esquema de base de datos, identidad visual, sitio público y módulos Hato (animales, razas, lotes, pesajes y becerros para venta) Sanidad (visitas del veterinario, eventos, retiros, medicamentos y laboratorio) Reproducción (partos y crías, con el semental como padre cuando se sabe) Ordeña (ordeña diaria, cabras ordeñadas y lote de leche del día) Quesería (tandas de canasta y panela, compras de asadero, mermas y existencias) Matanza de cabritos (jornadas en rastro, pesos, rendimiento y canales sin vender) y Ventas (clientes, ventas y encargos, cobro al entregar y factura opcional). Siguiente: trazabilidad pública con datos reales. Seguimiento en [odd/tasks/](odd/tasks/).
+Estado: esquema de base de datos, identidad visual, sitio público y módulos Hato (animales, razas, situaciones, pesajes, becerros y cabritos para venta) Sanidad (visitas del veterinario, eventos, vacunas, baños, vitaminas, retiros y medicamentos) Reproducción (partos y crías, con el semental como padre cuando se sabe) Ordeña (ordeña diaria, cabras ordeñadas y lote de leche del día) Quesería (tandas de canasta y panela con leche propia y comprada, compras de asadero, mermas y existencias) Matanza de cabritos (jornadas en rastro, pesos, rendimiento y canales sin vender) y Ventas (clientes, ventas y encargos, cobro al entregar y factura opcional). Siguiente: trazabilidad pública con datos reales. Seguimiento en [odd/tasks/](odd/tasks/).
 
 Documentos del proyecto: [dominio y reglas de negocio](specs/domain.spec.md), [base de datos](specs/database.spec.md), [sitio público](frontend/src/modules/landing/specs/landing.spec.md), [panel](frontend/src/modules/home/specs/home.spec.md) e [identidad visual](frontend/DESIGN.md).
 

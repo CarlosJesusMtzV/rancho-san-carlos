@@ -328,9 +328,11 @@ public sealed class MilkingService(TecNMDbContext db)
     }
 
     private Task<MilkDayCheeseBatch?> CheeseBatchAsync(int milkLotId, CancellationToken cancellationToken) =>
-        db.CheeseBatches.AsNoTracking()
-            .Where(batch => batch.MilkLotId == milkLotId)
-            .Select(batch => new MilkDayCheeseBatch(batch.Id, batch.Code, batch.LitersUsed))
+        // Primera tanda vigente que usó leche de esta ordeña, con los litros que tomó de ella.
+        db.CheeseBatchMilk.AsNoTracking()
+            .Where(milk => milk.MilkLotId == milkLotId && milk.CheeseBatch.DeletedAt == null)
+            .OrderBy(milk => milk.CheeseBatchId)
+            .Select(milk => new MilkDayCheeseBatch(milk.CheeseBatchId, milk.CheeseBatch.Code, milk.Liters))
             .FirstOrDefaultAsync(cancellationToken);
 
     private static decimal PerGoat(decimal liters, int goats) => goats == 0 ? 0 : decimal.Round(liters / goats, 2);

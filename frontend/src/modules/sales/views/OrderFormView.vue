@@ -17,6 +17,7 @@ interface LineRow {
   ref: string
   quantity: string
   unitPrice: string
+  pieces: string
 }
 
 const route = useRoute()
@@ -107,7 +108,7 @@ const lineTotal = (row: LineRow) => Math.round(quantityOf(row) * (Number(row.uni
 const total = computed(() => lines.value.reduce((sum, row) => sum + lineTotal(row), 0))
 
 function addLine(kind: LineKind): void {
-  lines.value.push({ key: nextKey++, kind, ref: '', quantity: '', unitPrice: '' })
+  lines.value.push({ key: nextKey++, kind, ref: '', quantity: '', unitPrice: '', pieces: '' })
 }
 function removeLine(key: number): void {
   lines.value = lines.value.filter((row) => row.key !== key)
@@ -144,6 +145,7 @@ function fill(detail: OrderDetail): void {
     ref: item.kind === 'cheese' ? `${item.source}:${item.sourceId}` : `${item.kind}:${item.sourceId}`,
     quantity: String(item.quantity),
     unitPrice: String(item.unitPrice),
+    pieces: item.pieces ? String(item.pieces) : '',
   }))
   if (detail.invoice) Object.assign(invoiceForm, { fiscalFolio: detail.invoice.fiscalFolio, issueDate: detail.invoice.issueDate, taxes: String(detail.invoice.taxes) })
 }
@@ -175,6 +177,7 @@ function validate(): string {
     if (cheese && Number(row.quantity) > cheese.available) return `${position}: solo hay ${formatQuantity(cheese.available, cheese.saleUnit)} de ${cheese.productName}.`
     if (cheese?.saleUnit === 'piece' && !Number.isInteger(Number(row.quantity))) return `${position}: ${cheese.productName} se vende en piezas enteras.`
     if (row.unitPrice === '' || !(Number(row.unitPrice) >= 0)) return `${position}: indica el precio.`
+    if (row.pieces && !(Number.isInteger(Number(row.pieces)) && Number(row.pieces) > 0)) return `${position}: las piezas deben ser un número entero mayor que 0.`
   }
   return ''
 }
@@ -199,6 +202,7 @@ async function save(): Promise<void> {
         sourceId: Number(id),
         quantity: row.kind === 'carcass' ? undefined : Number(row.quantity),
         unitPrice: Number(row.unitPrice),
+        pieces: row.kind === 'cheese' && unitOf(row) === 'kg' && row.pieces ? Number(row.pieces) : null,
       }
     }),
     deliverNow: !order.value && form.mode === 'now' ? { paymentMethod: form.paymentMethod } : undefined,
@@ -319,7 +323,7 @@ onMounted(load)
           :columns="[{ key: 'label', label: 'Producto' }, { key: 'quantity', label: 'Cantidad' }, { key: 'unitPrice', label: 'Precio' }, { key: 'total', label: 'Importe' }]"
           :rows="order.items"
         >
-          <template #cell-quantity="{ row }">{{ formatQuantity(row.quantity, row.saleUnit) }}</template>
+          <template #cell-quantity="{ row }">{{ row.pieces ? `${row.pieces} ${row.pieces === 1 ? 'pieza' : 'piezas'} · ` : '' }}{{ formatQuantity(row.quantity, row.saleUnit) }}</template>
           <template #cell-unitPrice="{ row }">{{ formatMoney(row.unitPrice) }} / {{ priceUnit(row.saleUnit) }}</template>
           <template #cell-total="{ row }"><strong>{{ formatMoney(row.total) }}</strong></template>
         </UiTable>
@@ -373,7 +377,7 @@ onMounted(load)
 
       <UiCard title="Productos" :description="can('sales.cheese') && can('sales.livestock') ? 'Queso por kg o pieza; ganado en pie y canal por kilo.' : can('sales.cheese') ? 'Queso por kg o pieza.' : 'Ganado en pie y canal, por kilo.'">
         <p v-if="lines.length === 0" class="panel-muted">Agrega lo que se vende.</p>
-        <div v-for="(row, index) in lines" :key="row.key" class="sl-line">
+        <div v-for="(row, index) in lines" :key="row.key" class="sl-line" :class="{ 'sl-line--pieces': row.kind === 'cheese' && unitOf(row) === 'kg' }">
           <UiField
             :model-value="row.ref"
             as="select"
@@ -392,6 +396,16 @@ onMounted(load)
             :placeholder="animalOf(row)?.lastWeightKg ? `Último: ${animalOf(row)?.lastWeightKg}` : undefined"
           />
           <p v-else class="sl-fixed"><span class="panel-muted">Kg de canal</span> {{ carcassOf(row)?.carcassWeightKg ?? '—' }}</p>
+          <UiField
+            v-if="row.kind === 'cheese' && unitOf(row) === 'kg'"
+            v-model="row.pieces"
+            :label="`Piezas (renglón ${index + 1})`"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+            hint="Cuántas piezas se pesaron"
+          />
           <UiField v-model="row.unitPrice" :label="`Precio por ${priceUnit(unitOf(row))} (renglón ${index + 1}) *`" type="number" min="0" step="0.01" inputmode="decimal" />
           <p class="sl-fixed"><span class="panel-muted">Importe</span> <strong>{{ formatMoney(lineTotal(row)) }}</strong></p>
           <button type="button" class="panel-icon-button" :aria-label="`Quitar el renglón ${index + 1}`" @click="removeLine(row.key)">Quitar</button>
@@ -462,11 +476,12 @@ onMounted(load)
   margin-bottom: 12px;
   border-bottom: 1px solid var(--color-border-light);
 }
+.sl-line--pieces { grid-template-columns: minmax(0, 2.2fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 0.9fr) auto; }
 .sl-line :deep(.field) { margin-bottom: 0; }
 .sl-fixed { margin: 0 0 12px; }
 .sl-total { margin: 16px 0 0; text-align: right; font-size: 18px; }
 @media (max-width: 900px) {
-  .sl-line { grid-template-columns: 1fr 1fr; }
+  .sl-line, .sl-line--pieces { grid-template-columns: 1fr 1fr; }
   .sl-line > :first-child { grid-column: span 2; }
 }
 </style>

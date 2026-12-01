@@ -2,7 +2,7 @@
 
 ## Alcance
 
-Registro sanitario del hato: visitas del veterinario, eventos (vacunas, desparasitaciones, enfermedades, lesiones, revisiones), tratamientos con sus retiros de leche y carne, catálogo de medicamentos y pruebas de laboratorio.
+Registro sanitario del hato: visitas del veterinario, eventos (vacunas, desparasitaciones y baños repelentes, vitaminas, enfermedades, lesiones, revisiones), tratamientos con sus retiros de leche y carne y catálogo de medicamentos. El laboratorio se quitó el 2026-12-01 (migración 12): lo maneja el veterinario.
 
 Decisiones de producto en [`specs/domain.spec.md`](../../../../specs/domain.spec.md#decisiones): el veterinario es externo y cobra por visita (honorarios y medicamentos por separado); no hay inventario de medicamentos; la familia puede registrar eventos sin visita; se puede aplicar a un lote completo.
 
@@ -19,7 +19,7 @@ La ruta base es `/api/animal-health` porque `/api/health` es el health check del
 | S2 | Solo animales activos reciben eventos. Un lote sin animales activos no genera nada. | 409 / 422 |
 | S3 | La fecha del evento no es futura ni anterior al nacimiento de ningún animal incluido. | 422 |
 | S4 | Si el evento pertenece a una visita, su fecha es la de la visita. | 422 |
-| S5 | Vacunación y desparasitación llevan al menos un tratamiento. Máximo 10 tratamientos por evento. | 422 / 400 |
+| S5 | Vacunación, desparasitación o baño y vitaminas llevan al menos un tratamiento (producto). Máximo 10 tratamientos por evento. | 422 / 400 |
 | S6 | Cada tratamiento usa un medicamento del catálogo (tipo `medicine` o `vaccine`) y una dosis de hasta 60 caracteres. | 422 / 400 |
 | S7 | Los días de retiro de leche y carne son de 0 a 365; si no se envían, se toman los sugeridos del medicamento. | 400 |
 | S8 | No se duplica un evento del mismo tipo, para el mismo animal y el mismo día. Evita el doble envío. | 409 |
@@ -27,7 +27,6 @@ La ruta base es `/api/animal-health` porque `/api/health` es el health check del
 | S10 | La visita lleva fecha no futura y nombre del veterinario (hasta 120). Honorarios y medicamentos de 0 a 1,000,000 con dos decimales. | 400 / 422 |
 | S11 | No se cambia la fecha de una visita que ya tiene eventos. Las visitas no se borran: conservan lo pagado. | 409 |
 | S12 | Medicamento con nombre comercial único (sin distinguir mayúsculas), tipo de sanidad y retiros de 0 a 365. | 409 / 422 / 400 |
-| S13 | Prueba de laboratorio para un animal registrado, con fecha de muestra no futura ni anterior al nacimiento y tipo de prueba (hasta 40). El resultado inicia `pending` y puede cambiar a `negative`, `positive` o `suspect`. | 400 / 404 / 422 |
 
 Los triggers de la base (`tg_milk_records_check`, `tg_kid_slaughters_check`) consumen estos retiros: una cabra con retiro de leche no se puede ordeñar y un cabrito con retiro de carne no se puede sacrificar.
 
@@ -46,9 +45,6 @@ Los triggers de la base (`tg_milk_records_check`, `tg_kid_slaughters_check`) con
 | `POST /events` | 201 `CreatedEvents` | 400, 404, 409, 422 |
 | `DELETE /events/{id}` | 204 | 404 |
 | `GET /withdrawals` | 200 `ActiveWithdrawal[]` | — |
-| `GET /lab-tests?animalId&result` | 200 `LabTestItem[]` | 400 |
-| `POST /lab-tests` | 201 `LabTestItem` | 400, 404, 409, 422 |
-| `PUT /lab-tests/{id}/result` | 200 `LabTestItem` | 400, 404 |
 
 Listados de visitas y eventos: del más reciente al más antiguo. `from` y `to` son fechas inclusivas. Eventos paginados de 50 en 50 (máximo 200).
 
@@ -73,8 +69,6 @@ CreatedEvents { created, events: HealthEventItem[] }
 
 ActiveWithdrawal { animalId, visualTag, speciesId, lotCode | null, milkAllowedFrom | null, meatAllowedFrom | null }
 
-LabTestItem { id, animalId, visualTag, sampleDate, testType, labName | null,
-  result: 'pending' | 'negative' | 'positive' | 'suspect' }
 ```
 
 Peticiones:
@@ -87,12 +81,10 @@ VetVisitInput {
 }
 CreateEvents {
   animalIds?: number[]; lotId?: number; allActive?: boolean; speciesId?: 1 | 2;
-  eventDate, eventType: 'vaccination' | 'deworming' | 'illness' | 'injury' | 'checkup' | 'other',
+  eventDate, eventType: 'vaccination' | 'deworming' | 'vitamins' | 'illness' | 'injury' | 'checkup' | 'other',
   diagnosis?, vetVisitId?,
   treatments: { supplyId, dose, milkWithdrawalDays?, meatWithdrawalDays? }[]
 }
-CreateLabTest { animalId, sampleDate, testType, labName? }
-LabTestResult { result }
 ```
 
 `*AllowedFrom` es el primer día en que la leche puede ir a quesería o el animal puede sacrificarse; coincide con la vista `v_active_withdrawals` y con los triggers. Errores con el formato común descrito en [`herd.spec.md`](../../Herd/specs/herd.spec.md#errores).
@@ -108,4 +100,3 @@ LabTestResult { result }
 7. Tras tratar una cabra con 4 días de retiro de leche, aparece en `GET /withdrawals` y la base rechaza su ordeña hasta la fecha indicada.
 8. Borrar ese evento la quita de `GET /withdrawals`.
 9. Cambiar la fecha de una visita con eventos responde 409; cambiar el veterinario o los montos responde 200.
-10. Registrar una prueba de laboratorio queda `pending`; cambiarla a `negative` responde 200; un resultado inválido responde 400.

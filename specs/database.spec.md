@@ -4,7 +4,7 @@
 
 Contrato del esquema PostgreSQL definido en [`database.sql`](../database.sql). Parte del diseño original `BDPRY.sql` (50 tablas, sintaxis de SQL Server exportada de un diagrama) y lo corrige para PostgreSQL 15 y las convenciones del template.
 
-- 50 tablas, 7 vistas y 10 triggers de reglas sanitarias, de quesería, de matanza y de ventas, todo en `snake_case` e inglés.
+- 47 tablas, 7 vistas y 10 triggers de reglas sanitarias, de quesería, de matanza y de ventas, todo en `snake_case` e inglés.
 - Solo ganado bovino y caprino; reglas de dominio en [`domain.spec.md`](domain.spec.md).
 - Se ejecuta al inicializar un volumen nuevo. No migra bases existentes.
 
@@ -43,13 +43,10 @@ Se conservan en todas las tablas, renombradas:
 | --- | --- | --- |
 | `Especie` | `species` | Catálogo fijo con `production_purpose`. |
 | `Raza` | `breeds` | El propósito es una lista fija: carne, leche o carne-leche. Se siembran 12 razas. |
-| `Animal` | `animals` | Agrega `species_id`, `name` (nombre, p. ej. «La Lola»), `markings` (señas físicas), `origin`, `lifecycle_status`, `exit_date`; quita `peso_actual`. |
+| `Animal` | `animals` | Agrega `species_id`, `name` (nombre, p. ej. «La Lola»), `markings` (señas físicas), `is_sire` (semental, solo machos), `origin`, `lifecycle_status`, `exit_date`; quita `peso_actual`. |
 | `LoteAnimal` | `animal_lots` |  |
 | `RegistroGenetico` | `animals` (`sire_id`, `dam_id`, `genetics_notes`) | Fusionada: era 1 a 1 con Animal. |
-| `Empadre` | `breeding_seasons` | Un semental con un grupo de hembras en un periodo; no se ve la monta exacta, se registra cuándo entró el semental. |
-| `Reproduccion` | `breeding_events` | Participación de cada hembra en un empadre, con su resultado. `start_date` es la entrada del semental; fecha probable de parto estimada. Llaves compuestas por especie. |
-| — (nueva) | `pregnancy_checks` | Diagnóstico de preñez del veterinario, ligado a una visita. |
-| `Parto` | `birth_events` | Enlace opcional a la monta (un parto por monta); cuenta crías vivas y muertas al nacer. |
+| `Parto` | `birth_events` | Padre opcional (`sire_id`); cuenta crías vivas y muertas al nacer. Sin empadre ni diagnóstico de preñez (quitados en la migración 11). |
 | `Cria` | `animals` (`birth_event_id`, `birth_weight_kg`) | Fusionada: era 1 a 1 con Animal. |
 | `TipoInsumo` | `supply_types` | `category` con valores controlados. Catálogo inicial: Medicamento, Vacuna, Desparasitante. |
 | `Insumo` | `supplies` | Agrega días de retiro sugeridos para leche y carne. Los medicamentos no llevan existencias. |
@@ -142,6 +139,7 @@ Solo catálogos: 2 especies, 3 tipos de insumo (Medicamento, Vacuna, Desparasita
 | 8 | `2026-11-16-08-limpieza-tablas.sql` | Quita las 7 tablas de equipo, vehículos e instalaciones y la columna `facility_id` de `animal_lots` y `supply_stock`; se detiene si alguna tiene datos |
 | 9 | `2026-11-19-09-empadre-razas-situaciones.sql` | Empadre por temporada (`breeding_seasons`, `breeding_events.start_date`), propósito de raza como lista fija, y siembra de razas y situaciones; se detiene si ya hay razas, situaciones o empadres |
 | 10 | `2026-11-30-10-nombre-senas-razas.sql` | `animals.name` y `animals.markings`; razas bovinas Charolais, Beefmaster, Angus y Cruza (sin duplicar). No borra datos |
+| 11 | `2026-11-30-11-sin-empadre-sementales.sql` | `animals.is_sire`; `birth_events.sire_id` (copiado del empadre); quita `breeding_seasons`, `breeding_events` y `pregnancy_checks` con sus datos |
 
 Comprobado para cada script: aplicarlo sobre una base creada con el esquema anterior deja el mismo esquema que el `database.sql` correspondiente (comparación con `pg_dump -s`).
 
@@ -159,7 +157,7 @@ Mapeadas: `species`, `breeds`, `animal_lots`, `animals`, `weight_records` y la v
 Verificado en PostgreSQL 16 local el 2026-11-10 (la imagen del proyecto usa PostgreSQL 15; falta repetirlo con Docker):
 
 1. El script completo corre en una transacción sin errores.
-2. 50 tablas, 7 vistas, 10 triggers, 0 identificadores con mayúsculas.
+2. 47 tablas, 7 vistas, 10 triggers, 0 identificadores con mayúsculas.
 3. Ordeña de cabra aceptada; ordeña de bovino, de macho o de cabra con retiro rechazada; aceptada al terminar el retiro.
 4. Matanza de bovino, de cabrito con retiro o con canal mayor que el peso vivo rechazada; aceptada tras el retiro.
 5. Raza o lote de otra especie y tercera especie rechazados.

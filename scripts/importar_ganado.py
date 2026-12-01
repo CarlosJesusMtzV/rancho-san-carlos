@@ -12,8 +12,8 @@ Uso:
     pip install openpyxl
     python scripts/importar_ganado.py ruta/al/Excel.xlsx datos-privados/ganado-real.sql
 
-Requiere el esquema con la migración 10 (nombre, señas y razas Charolais,
-Beefmaster, Angus y Cruza).
+Requiere el esquema con la migración 11 (nombre, señas, razas Charolais,
+Beefmaster, Angus y Cruza, y casilla de semental).
 """
 
 from __future__ import annotations
@@ -56,6 +56,7 @@ class Animal:
     sex: str
     birth_date: dt.date | None
     stage: str = ''
+    is_sire: bool = False
     origin: str = 'born_on_ranch'
     lifecycle: str = 'active'
     exit_date: dt.date | None = None
@@ -225,6 +226,7 @@ def build(path: str, today: dt.date) -> tuple[list[Animal], list[str]]:
         if animal.sex == 'M':
             if 'SEMENTAL' in text or 'TORO' in text:
                 animal.stage = 'bull'
+                animal.is_sire = 'SEMENTAL' in text
             elif (age is not None and age < 12) or (age is None and 'BECERR' in text):
                 animal.stage = 'calf'
             else:
@@ -246,7 +248,8 @@ def build(path: str, today: dt.date) -> tuple[list[Animal], list[str]]:
                      f'{sum(a.lifecycle == "dead" for a in animals)} muertos); '
                      f'{provisional} con arete provisional; {len(mothers)} madres ligadas a '
                      f'{sum(1 for a in animals if a.dam_tag)} crías; '
-                     f'{sum(a.origin == "purchased" for a in animals)} comprados.')
+                     f'{sum(a.origin == "purchased" for a in animals)} comprados; sementales activos: '
+                     f'{", ".join(a.name or a.visual_tag for a in animals if a.is_sire and a.lifecycle == "active") or "ninguno"}.')
     return animals, report
 
 
@@ -265,8 +268,8 @@ def write_sql(animals: list[Animal], out_path: str, source: str) -> None:
         '',
         'DO $$',
         'BEGIN',
-        "    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'animals' AND column_name = 'markings') THEN",
-        "        RAISE EXCEPTION 'Falta la migración 10 (nombre y señas del animal). Aplícala antes de cargar el ganado.';",
+        "    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'animals' AND column_name = 'is_sire') THEN",
+        "        RAISE EXCEPTION 'Faltan las migraciones 10 y 11 (nombre, señas y semental). Aplícalas antes de cargar el ganado.';",
         '    END IF;',
         '    IF EXISTS (SELECT 1 FROM animals WHERE visual_tag IN (' + ', '.join(sql_text(a.visual_tag) for a in animals) + ')) THEN',
         "        RAISE EXCEPTION 'Ya hay animales con alguno de estos aretes: la carga ya se hizo o choca con datos existentes.';",
@@ -274,9 +277,9 @@ def write_sql(animals: list[Animal], out_path: str, source: str) -> None:
         'END',
         '$$;',
         '',
-        'INSERT INTO animals (visual_tag, official_tag, name, markings, species_id, breed_id, sex, birth_date,',
+        'INSERT INTO animals (visual_tag, official_tag, name, markings, species_id, breed_id, sex, is_sire, birth_date,',
         '                     production_stage, origin, lifecycle_status, exit_date)',
-        'SELECT v.visual_tag, v.official_tag, v.name, v.markings, 1, b.id, v.sex, v.birth_date::date,',
+        'SELECT v.visual_tag, v.official_tag, v.name, v.markings, 1, b.id, v.sex, v.is_sire::boolean, v.birth_date::date,',
         '       v.stage, v.origin, v.lifecycle, v.exit_date::date',
         'FROM (VALUES',
     ]
@@ -284,13 +287,14 @@ def write_sql(animals: list[Animal], out_path: str, source: str) -> None:
     for a in animals:
         values.append('    (' + ', '.join([
             sql_text(a.visual_tag), sql_text(a.official_tag), sql_text(a.name), sql_text(a.markings),
-            sql_text(a.breed), sql_text(a.sex), sql_text(a.birth_date.isoformat() if a.birth_date else None),
+            sql_text(a.breed), sql_text(a.sex), sql_text('true' if a.is_sire else 'false'),
+            sql_text(a.birth_date.isoformat() if a.birth_date else None),
             sql_text(a.stage), sql_text(a.origin), sql_text(a.lifecycle),
             sql_text(a.exit_date.isoformat() if a.exit_date else None),
         ]) + ')')
     lines.append(',\n'.join(values))
     lines += [
-        ') AS v(visual_tag, official_tag, name, markings, breed, sex, birth_date, stage, origin, lifecycle, exit_date)',
+        ') AS v(visual_tag, official_tag, name, markings, breed, sex, is_sire, birth_date, stage, origin, lifecycle, exit_date)',
         'JOIN breeds b ON b.species_id = 1 AND b.name = v.breed;',
         '',
         'DO $$',

@@ -73,7 +73,22 @@ public sealed record MedicationInput(
     short? DefaultMilkWithdrawalDays,
     short? DefaultMeatWithdrawalDays);
 
-public sealed record VetVisitInput(DateOnly? VisitDate, string? VetName, decimal? ServiceFee, decimal? MedicationCost, string? Notes);
+/// <summary>Lo que el veterinario hizo en la visita: a quién (elegidos o todos los activos) y qué aplicó.</summary>
+public sealed record VisitAttentionInput(
+    IReadOnlyList<int>? AnimalIds,
+    bool? AllActive,
+    short? SpeciesId,
+    string? EventType,
+    string? Diagnosis,
+    IReadOnlyList<TreatmentInput>? Treatments);
+
+public sealed record VetVisitInput(
+    DateOnly? VisitDate,
+    string? VetName,
+    decimal? ServiceFee,
+    decimal? MedicationCost,
+    string? Notes,
+    VisitAttentionInput? Attention = null);
 
 public sealed record TreatmentInput(int SupplyId, string? Dose, short? MilkWithdrawalDays, short? MeatWithdrawalDays);
 
@@ -84,7 +99,9 @@ public sealed record CreateEventsRequest(
     string? EventType,
     string? Diagnosis,
     int? VetVisitId,
-    IReadOnlyList<TreatmentInput>? Treatments);
+    IReadOnlyList<TreatmentInput>? Treatments,
+    bool? AllActive = null,
+    short? SpeciesId = null);
 
 public sealed record CreateLabTestRequest(int AnimalId, DateOnly? SampleDate, string? TestType, string? LabName);
 

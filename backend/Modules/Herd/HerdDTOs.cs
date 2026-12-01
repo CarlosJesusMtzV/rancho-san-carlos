@@ -23,6 +23,7 @@ public sealed record AnimalSummary(
     int? LotId,
     string? LotCode,
     string Sex,
+    bool IsSire,
     DateOnly? BirthDate,
     int? AgeMonths,
     string? ProductionStage,
@@ -45,6 +46,7 @@ public sealed record AnimalDetail(
     int? LotId,
     string? LotCode,
     string Sex,
+    bool IsSire,
     DateOnly? BirthDate,
     int? AgeMonths,
     string? ProductionStage,
@@ -79,6 +81,7 @@ public sealed class AnimalQuery
     public string? Sex { get; init; }
     public string? Status { get; init; }
     public string? Search { get; init; }
+    public bool? Sire { get; init; }
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 50;
 }
@@ -98,7 +101,8 @@ public sealed record CreateAnimalRequest(
     int? DamId,
     string? GeneticsNotes,
     string? Name = null,
-    string? Markings = null);
+    string? Markings = null,
+    bool? IsSire = null);
 
 public sealed record UpdateAnimalRequest(
     string? VisualTag,
@@ -114,7 +118,8 @@ public sealed record UpdateAnimalRequest(
     int? DamId,
     string? GeneticsNotes,
     string? Name = null,
-    string? Markings = null);
+    string? Markings = null,
+    bool? IsSire = null);
 
 public sealed record AnimalExitRequest(string? Status, DateOnly? ExitDate);
 

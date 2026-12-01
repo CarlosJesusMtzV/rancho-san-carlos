@@ -16,6 +16,7 @@ De las hojas «Base De Datos S.C.» y «BAJAS S.C.», solo bovinos:
 | Fecha de nacimiento | Nacimiento; la etapa (becerro, vaquilla, vaca, novillo, toro) se calcula con la edad y si ya parió |
 | «Hijo/a de …» y «Parida con becerro (…)» | Madre del animal |
 | «Comprado» o «Recibida» | Origen comprado; el resto, nacido en el rancho |
+| «Semental» en nombre o señas | Casilla «Es semental» (hoy activos: Paquito y El Güero Piedras) |
 | Activo | Activo |
 | Baja por muerte | Muerto, con su fecha de baja |
 | Baja por venta o exportación | Vendido, con su fecha de baja |
@@ -37,7 +38,7 @@ El script imprime un resumen (cuántos activos, vendidos, muertos, aretes provis
 
 ## Cargarlo
 
-Requiere la base con las migraciones hasta la 10 (o una base nueva creada con `database.sql`). Con Docker en marcha, desde la raíz del proyecto:
+Requiere la base con las migraciones hasta la 11 (o una base nueva creada con `database.sql`). Con Docker en marcha, desde la raíz del proyecto:
 
 ```bash
 docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1 < datos-privados/ganado-real.sql
@@ -49,7 +50,7 @@ En PowerShell, donde `<` no funciona:
 Get-Content datos-privados/ganado-real.sql -Raw | docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1
 ```
 
-La carga es todo o nada. Se detiene sin cambiar nada si falta la migración 10 o si alguno de esos aretes ya existe (por ejemplo, si ya se cargó antes).
+La carga es todo o nada. Se detiene sin cambiar nada si faltan las migraciones 10 y 11 o si alguno de esos aretes ya existe (por ejemplo, si ya se cargó antes).
 
 ## Después de cargar
 

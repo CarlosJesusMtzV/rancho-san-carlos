@@ -20,7 +20,7 @@ Sistema de gestión ganadera y quesera del negocio familiar en Castaños, Coahui
 | `/api/sales/...` | API del módulo Ventas ([spec](backend/Modules/Sales/specs/sales.spec.md)) |
 | `/api/auth/...`, `/api/users/...` | Inicio de sesión, roles y usuarios ([spec](backend/Modules/Access/specs/access.spec.md)) |
 
-Estado: esquema de base de datos, identidad visual, sitio público y módulos Hato (animales, razas, lotes, pesajes y becerros para venta) Sanidad (visitas del veterinario, eventos, retiros, medicamentos y laboratorio) Reproducción (montas, diagnóstico de preñez, partos y crías) Ordeña (ordeña diaria, cabras ordeñadas y lote de leche del día) Quesería (tandas de canasta y panela, compras de asadero, mermas y existencias) Matanza de cabritos (jornadas en rastro, pesos, rendimiento y canales sin vender) y Ventas (clientes, ventas y encargos, cobro al entregar y factura opcional). Siguiente: trazabilidad pública con datos reales. Seguimiento en [odd/tasks/](odd/tasks/).
+Estado: esquema de base de datos, identidad visual, sitio público y módulos Hato (animales, razas, lotes, pesajes y becerros para venta) Sanidad (visitas del veterinario, eventos, retiros, medicamentos y laboratorio) Reproducción (partos y crías, con el semental como padre cuando se sabe) Ordeña (ordeña diaria, cabras ordeñadas y lote de leche del día) Quesería (tandas de canasta y panela, compras de asadero, mermas y existencias) Matanza de cabritos (jornadas en rastro, pesos, rendimiento y canales sin vender) y Ventas (clientes, ventas y encargos, cobro al entregar y factura opcional). Siguiente: trazabilidad pública con datos reales. Seguimiento en [odd/tasks/](odd/tasks/).
 
 Documentos del proyecto: [dominio y reglas de negocio](specs/domain.spec.md), [base de datos](specs/database.spec.md), [sitio público](frontend/src/modules/landing/specs/landing.spec.md), [panel](frontend/src/modules/home/specs/home.spec.md) e [identidad visual](frontend/DESIGN.md).
 
@@ -68,7 +68,7 @@ El script guarda puertos y contraseña PostgreSQL en `.env`. `--project-name tec
 
 ## Base de datos de cada microservicio
 
-El setup carga PostgreSQL desde **[`database.sql`](database.sql) en la raíz**, mediante el inicializador de la imagen PostgreSQL. En este proyecto el archivo crea las 50 tablas, 7 vistas, 10 triggers (sanitarios, de quesería, de matanza y de ventas) y catálogos iniciales del rancho ([spec](specs/database.spec.md)).
+El setup carga PostgreSQL desde **[`database.sql`](database.sql) en la raíz**, mediante el inicializador de la imagen PostgreSQL. En este proyecto el archivo crea las 47 tablas, 7 vistas, 10 triggers (sanitarios, de quesería, de matanza y de ventas) y catálogos iniciales del rancho ([spec](specs/database.spec.md)).
 
 El backend incluye un DbContext todavía sin entidades; se mapean conforme se construye cada módulo.
 

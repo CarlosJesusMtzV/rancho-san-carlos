@@ -36,6 +36,7 @@ export const sidebarNavigation: NavigationItem[] = [
     children: [
       { label: 'Resumen y retiros', to: '/panel/sanidad' },
       { label: 'Registrar evento', to: '/panel/sanidad/eventos/nuevo' },
+      { label: 'Registrar visita', to: '/panel/sanidad/visitas/nueva' },
       { label: 'Visitas del veterinario', to: '/panel/sanidad/visitas' },
       { label: 'Historial', to: '/panel/sanidad/historial' },
       { label: 'Medicamentos', to: '/panel/sanidad/medicamentos' },
@@ -45,10 +46,8 @@ export const sidebarNavigation: NavigationItem[] = [
   {
     label: 'Reproducción',
     children: [
-      { label: 'Hembras', to: '/panel/reproduccion' },
-      { label: 'Registrar empadre', to: '/panel/reproduccion/empadres/nuevo' },
+      { label: 'Partos', to: '/panel/reproduccion' },
       { label: 'Registrar parto', to: '/panel/reproduccion/partos/nuevo' },
-      { label: 'Historial', to: '/panel/reproduccion/historial' },
     ],
   },
   { label: 'Ordeña', to: '/panel/ordena' },

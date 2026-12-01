@@ -97,12 +97,22 @@ export interface MedicationInput {
   defaultMeatWithdrawalDays: number
 }
 
+export interface VisitAttentionInput {
+  animalIds?: number[]
+  allActive?: boolean
+  speciesId?: 1 | 2
+  eventType: HealthEventType
+  diagnosis: string | null
+  treatments: TreatmentInput[]
+}
+
 export interface VetVisitInput {
   visitDate: string
   vetName: string
   serviceFee: number
   medicationCost: number
   notes: string | null
+  attention?: VisitAttentionInput
 }
 
 export interface TreatmentInput {
@@ -115,6 +125,8 @@ export interface TreatmentInput {
 export interface CreateEventsInput {
   animalIds?: number[]
   lotId?: number
+  allActive?: boolean
+  speciesId?: 1 | 2
   eventDate: string
   eventType: HealthEventType
   diagnosis: string | null

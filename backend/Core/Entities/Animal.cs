@@ -11,6 +11,7 @@ public sealed class Animal : AuditableEntity
     public int BreedId { get; set; }
     public int? LotId { get; set; }
     public string Sex { get; set; } = string.Empty;
+    public bool IsSire { get; set; }
     public DateOnly? BirthDate { get; set; }
     public string? ProductionStage { get; set; }
     public string Origin { get; set; } = AnimalOrigins.BornOnRanch;

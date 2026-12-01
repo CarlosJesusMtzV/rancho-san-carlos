@@ -4,17 +4,16 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { UiAlert, UiBasePage, UiButton, UiCard, UiField, UiLoadError } from '../../../shared/components'
-import { formatDate, todayIso } from '../../../shared/utils/format'
+import { todayIso } from '../../../shared/utils/format'
 import { getHerdCatalog, listAnimals, type AnimalSummary, type BreedItem, type LotItem } from '../../herd'
-import { createBirth, listFemales } from '../api/reproductionApi'
-import type { FemaleStatus } from '../types/reproduction'
+import { createBirth } from '../api/reproductionApi'
 
 const route = useRoute()
 const router = useRouter()
 const today = todayIso()
 
-const females = ref<FemaleStatus[]>([])
-const femaleDetails = ref<AnimalSummary[]>([])
+const females = ref<AnimalSummary[]>([])
+const sires = ref<AnimalSummary[]>([])
 const breeds = ref<BreedItem[]>([])
 const lots = ref<LotItem[]>([])
 const loadError = ref('')
@@ -33,19 +32,20 @@ interface OffspringRow {
 }
 
 let nextKey = 1
-const form = reactive({ damId: '', birthDate: today, stillborn: '0', complications: '', offspring: [] as OffspringRow[] })
+const form = reactive({ damId: '', sireId: '', birthDate: today, stillborn: '0', complications: '', offspring: [] as OffspringRow[] })
 
-const dam = computed(() => females.value.find((female) => String(female.animalId) === form.damId) ?? null)
-const damDetail = computed(() => femaleDetails.value.find((animal) => String(animal.id) === form.damId) ?? null)
-const openBreeding = computed(() =>
-  dam.value?.breeding && ['pending', 'pregnant'].includes(dam.value.breeding.outcome) ? dam.value.breeding : null,
-)
+const dam = computed(() => females.value.find((female) => String(female.id) === form.damId) ?? null)
+const tagWithName = (animal: AnimalSummary) => (animal.name ? `${animal.visualTag} · ${animal.name}` : animal.visualTag)
 const damOptions = computed(() => [
   { value: '', label: 'Selecciona la madre' },
   ...females.value.map((female) => ({
-    value: String(female.animalId),
-    label: `${female.visualTag} · ${female.speciesId === 1 ? 'Vaca' : 'Chiva'}${female.breeding?.outcome === 'pregnant' ? ' · cargada' : female.breeding?.outcome === 'pending' ? ' · montada' : ''}`,
+    value: String(female.id),
+    label: `${tagWithName(female)} · ${female.speciesId === 1 ? 'Vaca' : 'Chiva'}`,
   })),
+])
+const sireOptions = computed(() => [
+  { value: '', label: 'Desconocido' },
+  ...sires.value.filter((sire) => sire.speciesId === dam.value?.speciesId).map((sire) => ({ value: String(sire.id), label: tagWithName(sire) })),
 ])
 const breedOptions = computed(() => [
   { value: '', label: 'Igual que la madre' },
@@ -53,7 +53,7 @@ const breedOptions = computed(() => [
 ])
 const lotOptions = computed(() => [
   { value: '', label: 'Igual que la madre' },
-  ...lots.value.filter((lot) => lot.speciesId === dam.value?.speciesId).map((lot) => ({ value: String(lot.id), label: lot.code })),
+  ...lots.value.filter((lot) => lot.speciesId === dam.value?.speciesId).map((lot) => ({ value: String(lot.id), label: lot.description ?? lot.code })),
 ])
 const total = computed(() => form.offspring.length + (Number(form.stillborn) || 0))
 const youngLabel = computed(() => (dam.value?.speciesId === 2 ? 'cabrito' : 'becerro'))
@@ -66,8 +66,9 @@ function removeOffspring(key: number): void {
   form.offspring = form.offspring.filter((row) => row.key !== key)
 }
 
-// Al cambiar de madre, raza y lote vuelven a «igual que la madre».
+// Al cambiar de madre, raza y situación vuelven a «igual que la madre» y el padre se vuelve a elegir.
 watch(() => form.damId, () => {
+  form.sireId = ''
   for (const row of form.offspring) {
     row.breedId = ''
     row.lotId = ''
@@ -77,16 +78,16 @@ watch(() => form.damId, () => {
 async function load(): Promise<void> {
   loadError.value = ''
   try {
-    const [femaleList, animalPage, catalog] = await Promise.all([
-      listFemales(),
+    const [femalePage, sirePage, catalog] = await Promise.all([
       listAnimals({ sex: 'F', status: 'active', pageSize: 200 }),
+      listAnimals({ sex: 'M', sire: true, status: 'active', pageSize: 200 }),
       getHerdCatalog(),
     ])
-    females.value = femaleList
-    femaleDetails.value = animalPage.items
+    females.value = femalePage.items
+    sires.value = sirePage.items
     breeds.value = catalog.breeds
     lots.value = catalog.lots
-    if (femaleList.some((female) => female.animalId === Number(route.query.madre))) form.damId = String(route.query.madre)
+    if (femalePage.items.some((female) => female.id === Number(route.query.madre))) form.damId = String(route.query.madre)
     if (form.offspring.length === 0) addOffspring()
     ready.value = true
   } catch (cause) {
@@ -113,6 +114,7 @@ async function save(): Promise<void> {
   try {
     const birth = await createBirth({
       damId: Number(form.damId),
+      sireId: form.sireId ? Number(form.sireId) : null,
       birthDate: form.birthDate,
       stillbornCount: Number(form.stillborn),
       complications: form.complications.trim() || null,
@@ -127,7 +129,7 @@ async function save(): Promise<void> {
     })
     const live = birth.offspringCount
     await router.push({
-      name: 'reproduction-history',
+      name: 'reproduction',
       query: {
         hembra: birth.damId,
         guardado: `Parto de ${birth.damTag} registrado: ${live} cría${live === 1 ? '' : 's'} dada${live === 1 ? '' : 's'} de alta en el hato.`,
@@ -147,7 +149,7 @@ onMounted(load)
   <UiBasePage fluid title="Registrar parto" description="Las crías vivas se dan de alta en el hato con su arete; las muertas al nacer solo se cuentan.">
     <template #actions>
       <div class="panel-toolbar">
-        <RouterLink class="btn secondary" :to="{ name: 'reproduction' }">Volver a reproducción</RouterLink>
+        <RouterLink class="btn secondary" :to="{ name: 'reproduction' }">Volver a partos</RouterLink>
       </div>
     </template>
 
@@ -162,18 +164,22 @@ onMounted(load)
           <UiField v-model="form.damId" as="select" label="Madre *" :options="damOptions" />
           <UiField v-model="form.birthDate" label="Fecha del parto *" type="date" :max="today" required />
           <UiField v-model="form.stillborn" label="Crías muertas al nacer" type="number" min="0" max="6" step="1" inputmode="numeric" />
-          <UiField v-model="form.complications" label="Complicaciones" maxlength="255" />
+          <UiField
+            v-model="form.sireId"
+            as="select"
+            label="Padre (semental)"
+            :options="sireOptions"
+            :disabled="!dam"
+            hint="Si no se sabe, déjalo en «Desconocido»."
+          />
+          <UiField v-model="form.complications" label="Complicaciones" maxlength="255" placeholder="N/A" hint="Si no hubo, déjalo vacío: queda «N/A»." />
         </div>
-        <UiAlert v-if="dam && openBreeding" tone="info" title="Se liga a su monta">
-          Empadre del {{ formatDate(openBreeding.startDate) }} con {{ openBreeding.maleTag }}; parto probable {{ formatDate(openBreeding.expectedDueDate) }}.
-          Las crías tendrán a {{ openBreeding.maleTag }} como padre.
-        </UiAlert>
-        <UiAlert v-else-if="dam" tone="warning" title="Sin empadre registrado">
-          {{ dam.visualTag }} no tiene un empadre abierto: el parto se registra con padre desconocido.
-        </UiAlert>
+        <p v-if="dam && sireOptions.length === 1" class="panel-muted">
+          No hay sementales {{ dam.speciesId === 1 ? 'bovinos' : 'caprinos' }} marcados. Se marcan en la ficha del macho con «Es semental».
+        </p>
       </UiCard>
 
-      <UiCard title="Crías vivas" :description="dam && damDetail ? `Por omisión: raza ${damDetail.breedName}${damDetail.lotCode ? `, situación ${damDetail.lotCode}` : ''}.` : undefined">
+      <UiCard title="Crías vivas" :description="dam ? `Por omisión: raza ${dam.breedName}${dam.lotCode ? `, situación ${dam.lotCode}` : ''}. El peso al nacer es opcional: si no se pesó, queda «por registrar».` : undefined">
         <div v-for="(row, index) in form.offspring" :key="row.key" class="rp-offspring">
           <UiField v-model="row.visualTag" :label="`Arete de la cría ${index + 1} *`" maxlength="30" autocomplete="off" />
           <UiField
@@ -182,9 +188,9 @@ onMounted(load)
             :label="`Sexo de la cría ${index + 1} *`"
             :options="[{ value: '', label: 'Selecciona' }, { value: 'M', label: 'Macho' }, { value: 'F', label: 'Hembra' }]"
           />
-          <UiField v-model="row.birthWeightKg" :label="`Peso (kg) cría ${index + 1}`" type="number" min="0.1" max="100" step="0.01" inputmode="decimal" />
+          <UiField v-model="row.birthWeightKg" :label="`Peso (kg) cría ${index + 1}`" type="number" min="0.1" max="100" step="0.01" inputmode="decimal" placeholder="Por registrar" />
           <UiField v-model="row.breedId" as="select" :label="`Raza cría ${index + 1}`" :options="breedOptions" :disabled="!dam" />
-          <UiField v-model="row.lotId" as="select" :label="`Lote cría ${index + 1}`" :options="lotOptions" :disabled="!dam" />
+          <UiField v-model="row.lotId" as="select" :label="`Situación cría ${index + 1}`" :options="lotOptions" :disabled="!dam" />
           <button type="button" class="panel-icon-button" :aria-label="`Quitar la cría ${index + 1}`" @click="removeOffspring(row.key)">Quitar</button>
         </div>
         <p v-if="form.offspring.length === 0" class="panel-muted">Sin crías vivas. Indica arriba cuántas nacieron muertas.</p>

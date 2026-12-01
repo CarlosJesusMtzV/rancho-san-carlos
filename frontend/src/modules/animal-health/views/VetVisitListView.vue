@@ -1,24 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
-import { UiAlert, UiBasePage, UiButton, UiCard, UiField, UiLoadError, UiMetric, UiTable } from '../../../shared/components'
-import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
-import { createVisit, listVisits } from '../api/healthApi'
+import { UiBasePage, UiCard, UiLoadError, UiMetric, UiTable } from '../../../shared/components'
+import { formatDate, formatMoney } from '../../../shared/utils/format'
+import { listVisits } from '../api/healthApi'
 import type { VetVisitSummary } from '../types/health'
 
-const router = useRouter()
 const visits = ref<VetVisitSummary[] | null>(null)
 const error = ref('')
-const today = todayIso()
 
-const form = reactive({ visitDate: today, vetName: '', serviceFee: '', medicationCost: '', notes: '' })
-const saveError = ref('')
-const saving = ref(false)
-
-const formTotal = computed(() => (Number(form.serviceFee) || 0) + (Number(form.medicationCost) || 0))
 const totalPaid = computed(() => (visits.value ?? []).reduce((sum, visit) => sum + (visit.total ?? 0), 0))
 const totalMedication = computed(() => (visits.value ?? []).reduce((sum, visit) => sum + (visit.medicationCost ?? 0), 0))
 
@@ -45,30 +38,6 @@ async function load(): Promise<void> {
   }
 }
 
-async function save(): Promise<void> {
-  if (saving.value) return
-  saveError.value = ''
-  if (!form.visitDate || !form.vetName.trim()) {
-    saveError.value = 'Indica la fecha y el nombre del veterinario.'
-    return
-  }
-  saving.value = true
-  try {
-    const visit = await createVisit({
-      visitDate: form.visitDate,
-      vetName: form.vetName.trim(),
-      serviceFee: Number(form.serviceFee) || 0,
-      medicationCost: Number(form.medicationCost) || 0,
-      notes: form.notes.trim() || null,
-    })
-    await router.push({ name: 'health-visit', params: { id: visit.id }, query: { nueva: '1' } })
-  } catch (cause) {
-    saveError.value = getApiErrorMessage(cause)
-  } finally {
-    saving.value = false
-  }
-}
-
 onMounted(load)
 </script>
 
@@ -77,29 +46,11 @@ onMounted(load)
     <template #actions>
       <div class="panel-toolbar">
         <RouterLink class="btn secondary" :to="{ name: 'health' }">Volver a sanidad</RouterLink>
+        <RouterLink v-if="can('health.write')" class="btn" :to="{ name: 'health-visit-new' }">Registrar visita</RouterLink>
       </div>
     </template>
 
     <div class="stack">
-      <UiCard v-if="can('health.write')" title="Nueva visita">
-        <form class="panel-form" novalidate @submit.prevent="save">
-          <UiField v-model="form.visitDate" label="Fecha *" type="date" :max="today" required />
-          <UiField v-model="form.vetName" label="Veterinario *" maxlength="120" placeholder="Ej. MVZ Juan Pérez" required />
-          <template v-if="can('payments.view')">
-            <UiField v-model="form.serviceFee" label="Honorarios ($)" type="number" min="0" step="0.01" inputmode="decimal" />
-            <UiField v-model="form.medicationCost" label="Medicamentos ($)" type="number" min="0" step="0.01" inputmode="decimal" />
-          </template>
-          <div class="panel-span">
-            <UiField v-model="form.notes" label="Notas" maxlength="255" />
-          </div>
-          <div class="panel-span panel-actions">
-            <UiButton type="submit" :loading="saving">Registrar visita</UiButton>
-            <span v-if="can('payments.view')" class="panel-muted">Total: <strong>{{ formatMoney(formTotal) }}</strong></span>
-          </div>
-        </form>
-        <UiAlert v-if="saveError" tone="danger" title="No se guardó">{{ saveError }}</UiAlert>
-      </UiCard>
-
       <UiLoadError v-if="error" :message="error" @retry="load" />
       <p v-else-if="!visits" aria-busy="true">Cargando…</p>
       <template v-else>

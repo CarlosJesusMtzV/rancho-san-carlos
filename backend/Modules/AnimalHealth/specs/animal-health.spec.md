@@ -14,7 +14,8 @@ La ruta base es `/api/animal-health` porque `/api/health` es el health check del
 
 | # | Regla | Error |
 | --- | --- | --- |
-| S1 | Un evento se registra para uno o varios animales (`animalIds`) o para todos los activos de un lote (`lotId`), nunca ambos. Máximo 500 animales por registro. | 400 |
+| S1 | Un evento se registra para uno o varios animales (`animalIds`), para todos los activos de una situación (`lotId`) o para todos los activos (`allActive`, opcionalmente de una especie con `speciesId`); solo una opción. Máximo 500 animales por registro. | 400 |
+| S1b | `POST /visits` acepta `attention` (a quién atendió y qué aplicó): la visita y sus eventos se guardan juntos o nada, con la fecha de la visita. | 400 / 404 / 409 / 422 |
 | S2 | Solo animales activos reciben eventos. Un lote sin animales activos no genera nada. | 409 / 422 |
 | S3 | La fecha del evento no es futura ni anterior al nacimiento de ningún animal incluido. | 422 |
 | S4 | Si el evento pertenece a una visita, su fecha es la de la visita. | 422 |
@@ -80,9 +81,12 @@ Peticiones:
 
 ```ts
 MedicationInput { supplyTypeId, commercialName, activeIngredient?, defaultMilkWithdrawalDays, defaultMeatWithdrawalDays }
-VetVisitInput { visitDate, vetName, serviceFee, medicationCost, notes? }
+VetVisitInput {
+  visitDate, vetName, serviceFee, medicationCost, notes?,
+  attention?: { animalIds?: number[]; allActive?: boolean; speciesId?: 1 | 2; eventType, diagnosis?, treatments: [...] }
+}
 CreateEvents {
-  animalIds?: number[]; lotId?: number;
+  animalIds?: number[]; lotId?: number; allActive?: boolean; speciesId?: 1 | 2;
   eventDate, eventType: 'vaccination' | 'deworming' | 'illness' | 'injury' | 'checkup' | 'other',
   diagnosis?, vetVisitId?,
   treatments: { supplyId, dose, milkWithdrawalDays?, meatWithdrawalDays? }[]

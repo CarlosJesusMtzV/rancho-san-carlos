@@ -18,6 +18,7 @@ Fuera de alcance: autenticación (las columnas `created_by`, `updated_by` y `del
 | H1 | El arete visual es obligatorio, se guarda en mayúsculas sin espacios sobrantes y es único en todo el hato, incluidos animales que ya salieron. | 409 |
 | H2 | El arete oficial es opcional y único. | 409 |
 | H2b | Nombre (hasta 60 caracteres) y señas físicas (hasta 255) son opcionales; la búsqueda del listado encuentra por arete visual, arete oficial o nombre. | 400 |
+| H2c | «Es semental» (`isSire`) solo en machos; `GET /animals?sire=true` lista los sementales. | 400 |
 | H3 | La especie no cambia después del alta. | No editable |
 | H4 | La raza y la situación son de la misma especie que el animal. | 422 |
 | H5 | El sexo es `M` o `F`. | 400 |

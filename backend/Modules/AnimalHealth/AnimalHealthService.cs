@@ -163,6 +163,20 @@ public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentU
         var visit = new VetVisit();
         ApplyVisit(visit, input);
         db.VetVisits.Add(visit);
+        if (input.Attention is { } attention)
+        {
+            // La visita y lo que atendió se guardan juntos o nada.
+            var events = await BuildEventsAsync(new CreateEventsRequest(
+                attention.AnimalIds, null, visit.VisitDate, attention.EventType, attention.Diagnosis, null,
+                attention.Treatments, attention.AllActive, attention.SpeciesId), visit.VisitDate, cancellationToken);
+            foreach (var item in events)
+            {
+                item.VetVisit = visit;
+            }
+
+            db.HealthEvents.AddRange(events);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return await GetVisitAsync(visit.Id, cancellationToken);
     }
@@ -274,24 +288,10 @@ public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentU
     public async Task<CreatedEvents> CreateEventsAsync(CreateEventsRequest request, CancellationToken cancellationToken)
     {
         var eventDate = request.EventDate ?? throw ApiException.BadRequest("Indica la fecha del evento.");
-        var eventType = TextInput.Clean(request.EventType);
-        if (eventType is null || !HealthEventTypes.All.Contains(eventType))
-        {
-            throw ApiException.BadRequest("Elige el tipo de evento.");
-        }
-
-        var diagnosis = TextInput.Clean(request.Diagnosis);
-        if (diagnosis?.Length > 255)
-        {
-            throw ApiException.BadRequest("El diagnóstico admite hasta 255 caracteres.");
-        }
-
         if (eventDate > RanchClock.Today)
         {
             throw ApiException.Unprocessable("La fecha del evento no puede ser futura.");
         }
-
-        var animals = await ResolveTargetsAsync(request, cancellationToken);
 
         if (request.VetVisitId is { } visitId)
         {
@@ -305,6 +305,36 @@ public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentU
             }
         }
 
+        var created = await BuildEventsAsync(request, eventDate, cancellationToken);
+        foreach (var item in created)
+        {
+            item.VetVisitId = request.VetVisitId;
+        }
+
+        db.HealthEvents.AddRange(created);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var ids = created.Select(item => item.Id).ToList();
+        var items = await LoadEventsAsync(EventsQuery().Where(item => ids.Contains(item.Id)), cancellationToken);
+        return new CreatedEvents(items.Count, items);
+    }
+
+    /// <summary>Valida y arma los eventos (uno por animal) sin guardarlos.</summary>
+    private async Task<List<HealthEvent>> BuildEventsAsync(CreateEventsRequest request, DateOnly eventDate, CancellationToken cancellationToken)
+    {
+        var eventType = TextInput.Clean(request.EventType);
+        if (eventType is null || !HealthEventTypes.All.Contains(eventType))
+        {
+            throw ApiException.BadRequest("Elige el tipo de evento.");
+        }
+
+        var diagnosis = TextInput.Clean(request.Diagnosis);
+        if (diagnosis?.Length > 255)
+        {
+            throw ApiException.BadRequest("El diagnóstico admite hasta 255 caracteres.");
+        }
+
+        var animals = await ResolveTargetsAsync(request, cancellationToken);
         var bornAfter = animals.Where(animal => animal.BirthDate > eventDate).Select(animal => animal.VisualTag).ToList();
         if (bornAfter.Count > 0)
         {
@@ -327,13 +357,12 @@ public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentU
             throw ApiException.Conflict($"Ya hay un evento igual ese día para: {Summarize(duplicated)}.");
         }
 
-        var created = animals.Select(animal => new HealthEvent
+        return animals.Select(animal => new HealthEvent
         {
             AnimalId = animal.Id,
             EventDate = eventDate,
             EventType = eventType,
             Diagnosis = diagnosis,
-            VetVisitId = request.VetVisitId,
             Treatments = treatments.Select(treatment => new Treatment
             {
                 SupplyId = treatment.SupplyId,
@@ -342,13 +371,6 @@ public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentU
                 MeatWithdrawalDays = treatment.MeatDays,
             }).ToList(),
         }).ToList();
-
-        db.HealthEvents.AddRange(created);
-        await db.SaveChangesAsync(cancellationToken);
-
-        var ids = created.Select(item => item.Id).ToList();
-        var items = await LoadEventsAsync(EventsQuery().Where(item => ids.Contains(item.Id)), cancellationToken);
-        return new CreatedEvents(items.Count, items);
     }
 
     public async Task DeleteEventAsync(int id, CancellationToken cancellationToken)
@@ -376,9 +398,36 @@ public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentU
     private async Task<List<TargetAnimal>> ResolveTargetsAsync(CreateEventsRequest request, CancellationToken cancellationToken)
     {
         var hasAnimals = request.AnimalIds is { Count: > 0 };
-        if (hasAnimals == request.LotId.HasValue)
+        var allActive = request.AllActive == true;
+        if ((hasAnimals ? 1 : 0) + (request.LotId.HasValue ? 1 : 0) + (allActive ? 1 : 0) != 1)
         {
-            throw ApiException.BadRequest("Elige los animales o un lote, no ambos.");
+            throw ApiException.BadRequest("Elige los animales, un lote o todos los activos (solo una opción).");
+        }
+
+        if (allActive)
+        {
+            if (request.SpeciesId is { } wanted && wanted is not (1 or 2))
+            {
+                throw ApiException.BadRequest("La especie debe ser 1 (bovino) o 2 (caprino).");
+            }
+
+            var everyone = await db.Animals.AsNoTracking()
+                .Where(animal => animal.LifecycleStatus == AnimalLifecycle.Active
+                    && (request.SpeciesId == null || animal.SpeciesId == request.SpeciesId))
+                .OrderBy(animal => animal.VisualTag)
+                .Select(animal => new TargetAnimal(animal.Id, animal.VisualTag, animal.BirthDate))
+                .ToListAsync(cancellationToken);
+            if (everyone.Count == 0)
+            {
+                throw ApiException.Unprocessable("No hay animales activos de esa especie.");
+            }
+
+            if (everyone.Count > MaxAnimalsPerRecord)
+            {
+                throw ApiException.BadRequest($"Un registro admite hasta {MaxAnimalsPerRecord} animales.");
+            }
+
+            return everyone;
         }
 
         if (request.LotId is { } lotId)

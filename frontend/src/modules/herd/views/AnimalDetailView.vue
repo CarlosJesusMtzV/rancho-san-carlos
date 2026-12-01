@@ -152,7 +152,7 @@ onMounted(async () => {
         <dl class="panel-facts">
           <div><dt>Especie</dt><dd><SpeciesTag :species-id="animal.speciesId" /></dd></div>
           <div><dt>Raza</dt><dd>{{ animal.breedName }}</dd></div>
-          <div><dt>Sexo</dt><dd>{{ sexLabels[animal.sex] }}</dd></div>
+          <div><dt>Sexo</dt><dd>{{ sexLabels[animal.sex] }}{{ animal.isSire ? ' · Semental' : '' }}</dd></div>
           <div><dt>Etapa</dt><dd>{{ stageLabel(animal.productionStage) }}</dd></div>
           <div><dt>Estado</dt><dd><LifecycleBadge :status="animal.lifecycleStatus" /></dd></div>
           <div><dt>Arete oficial</dt><dd>{{ animal.officialTag ?? '—' }}</dd></div>
@@ -162,7 +162,7 @@ onMounted(async () => {
           <div><dt>Nacimiento</dt><dd>{{ formatDate(animal.birthDate) }}</dd></div>
           <div><dt>Edad</dt><dd>{{ formatAge(animal.ageMonths) }}</dd></div>
           <div><dt>Origen</dt><dd>{{ originLabels[animal.origin] }}</dd></div>
-          <div><dt>Peso al nacer</dt><dd>{{ formatKg(animal.birthWeightKg) }}</dd></div>
+          <div><dt>Peso al nacer</dt><dd :class="{ 'panel-muted': animal.birthWeightKg === null }">{{ animal.birthWeightKg === null ? 'Por registrar' : formatKg(animal.birthWeightKg) }}</dd></div>
           <div><dt>Último peso</dt><dd>{{ formatKg(animal.lastWeightKg) }}<span v-if="animal.lastWeighedOn" class="panel-muted"> · {{ formatDate(animal.lastWeighedOn) }}</span></dd></div>
         </dl>
       </UiCard>

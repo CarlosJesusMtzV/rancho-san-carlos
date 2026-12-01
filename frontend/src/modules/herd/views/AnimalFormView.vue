@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
-import { UiAlert, UiBasePage, UiButton, UiCard, UiField, UiLoadError, UiRadio } from '../../../shared/components'
+import { UiAlert, UiBasePage, UiButton, UiCard, UiField, UiLoadError, UiRadio, UiToggle } from '../../../shared/components'
 import { createAnimal, getAnimal, listAnimals, updateAnimal } from '../api/herdApi'
 import { useCatalog } from '../composables/useCatalog'
 import { originLabels, stagesFor, todayIso } from '../data/labels'
@@ -27,6 +27,7 @@ const form = reactive({
   officialTag: '',
   name: '',
   markings: '',
+  isSire: false,
   sex: '' as Sex | '',
   breedId: '',
   lotId: '',
@@ -92,6 +93,7 @@ watch(species, () => {
   void loadParents()
 })
 watch(() => form.sex, () => {
+  if (form.sex !== 'M') form.isSire = false
   if (form.productionStage && !stageOptions.value.some((option) => option.value === form.productionStage)) {
     form.productionStage = ''
   }
@@ -110,6 +112,7 @@ async function load(): Promise<void> {
         officialTag: animal.officialTag ?? '',
         name: animal.name ?? '',
         markings: animal.markings ?? '',
+        isSire: animal.isSire,
         sex: animal.sex,
         breedId: String(animal.breedId),
         lotId: animal.lotId ? String(animal.lotId) : '',
@@ -146,6 +149,7 @@ async function save(): Promise<void> {
     officialTag: optional(form.officialTag),
     name: optional(form.name),
     markings: optional(form.markings),
+    isSire: form.sex === 'M' && form.isSire,
     breedId: Number(form.breedId),
     lotId: optionalNumber(form.lotId),
     sex: form.sex,
@@ -203,6 +207,10 @@ onMounted(load)
           <UiField v-model="form.name" label="Nombre" maxlength="60" autocomplete="off" placeholder="Ej. La Lola" />
           <UiField v-model="form.markings" label="Señas físicas" maxlength="255" autocomplete="off" placeholder="Ej. Colorada retinta, cola blanca" />
           <UiField v-model="form.sex" as="select" label="Sexo *" :options="sexOptions" required />
+          <div v-if="form.sex === 'M'" class="panel-span">
+            <UiToggle v-model="form.isSire" label="Es semental" />
+            <p class="panel-muted">Los sementales aparecen como padre al registrar un parto.</p>
+          </div>
           <UiField v-model="form.breedId" as="select" label="Raza *" :options="breedOptions" required />
           <UiField v-model="form.lotId" as="select" label="Situación" :options="lotOptions" />
           <UiField v-model="form.productionStage" as="select" label="Etapa productiva" :options="stageOptions" />

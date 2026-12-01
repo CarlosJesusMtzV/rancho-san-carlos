@@ -43,6 +43,7 @@ export interface AnimalSummary {
   lotId: number | null
   lotCode: string | null
   sex: Sex
+  isSire: boolean
   birthDate: string | null
   ageMonths: number | null
   productionStage: string | null
@@ -102,6 +103,7 @@ export interface AnimalQuery {
   sex?: Sex
   status?: StatusFilter
   search?: string
+  sire?: boolean
   page?: number
   pageSize?: number
 }
@@ -111,6 +113,7 @@ export interface AnimalInput {
   officialTag: string | null
   name: string | null
   markings: string | null
+  isSire: boolean
   breedId: number
   lotId: number | null
   sex: Sex

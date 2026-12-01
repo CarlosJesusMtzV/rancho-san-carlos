@@ -53,7 +53,7 @@ El catálogo vive en `products` (`database.sql`) y, mientras no exista la API, s
 | --- | --- | --- | --- |
 | 1 | Hato | `species`, `breeds`, `animal_lots`, `animals`, `weight_records` | Ambas |
 | 2 | Sanidad | `vet_visits`, `health_events`, `treatments`, `lab_tests`, medicamentos en `supplies` | Ambas |
-| 3 | Reproducción | `breeding_seasons`, `breeding_events`, `pregnancy_checks`, `birth_events`, crías en `animals` | Ambas |
+| 3 | Reproducción | `birth_events` (con padre opcional), crías en `animals` | Ambas |
 | 4 | Ordeña | `milk_lots`, `milk_records` | Caprino |
 | 5 | Quesería | `products`, `cheese_batches`, `cheese_batch_outputs`, `cheese_purchases`, `cheese_stock_adjustments` | Caprino; asadero de proveedor |
 | 6 | Matanza de cabritos | `slaughter_runs`, `kid_slaughters` | Caprino |
@@ -89,9 +89,9 @@ Reproducción, confirmado el 2026-11-11:
 
 | Decisión | Resultado |
 | --- | --- |
-| Método | Empadre: el semental con un grupo de hembras en agostadero; sin inseminación. La fecha es la entrada del semental y el parto probable es estimado. |
+| Método | Monta natural en agostadero; sin inseminación. Desde el 2026-11-30 no se registra empadre ni preñez (ver abajo). |
 | Crías | Se aretean y se dan de alta en el hato al registrar el parto. |
-| Preñez | La diagnostica el veterinario en sus visitas. |
+| Preñez | Ya no se registra (2026-11-30). |
 
 Ordeña, confirmado el 2026-11-11:
 
@@ -146,11 +146,23 @@ Hato y reproducción, confirmado el 2026-11-19:
 
 | Decisión | Resultado |
 | --- | --- |
-| Empadre en vez de monta | El ganado anda en agostadero y no se ve la monta. Se registra un empadre: un semental con un grupo de hembras y la fecha en que entró el semental; el parto probable es estimado (`breeding_seasons` + `breeding_events`). |
+| Empadre en vez de monta (retirado el 2026-11-30) | El ganado anda en agostadero y no se ve la monta. Se registra un empadre: un semental con un grupo de hembras y la fecha en que entró el semental; el parto probable es estimado (`breeding_seasons` + `breeding_events`). |
 | Diagnóstico y parto | Siguen siendo por hembra: cada hembra del empadre se diagnostica y pare por separado. |
 | Situación en vez de lote | El «lote» pasa a ser la situación de manejo del animal, con opciones fijas: bovino libre en agostadero / encerrada con becerro / cuidado especial; cabra con crías / sin crías / cuidado especial. |
 | Razas | Sembradas: bovino Limousin, Charbray, Simmental; cabra Saanen, Alpina, Toggenburg, Boer, Nubia. |
 | Propósito de la raza | Lista fija: carne, leche o carne-leche. Es descriptivo; no cambia que el bovino se vende en pie ni que solo la leche de cabra va a quesería. |
+
+Sementales, visitas y partos, confirmado el 2026-11-30 (reemplaza el empadre del 2026-11-19):
+
+| Decisión | Resultado |
+| --- | --- |
+| Sin empadre ni preñez | En agostadero es muy difícil saber qué toro cargó a qué vaca y cuándo quedó preñada. Se quitan el empadre y el diagnóstico de preñez; Reproducción son los partos. |
+| Sementales | Casilla «Es semental» solo para machos. Hoy: Paquito (el Paco) y El Güero Piedras. |
+| Padre del parto | Opcional: se elige entre los sementales de la especie de la madre o queda «Desconocido». |
+| Complicaciones | Si no se escribe nada, se muestra «N/A». |
+| Peso al nacer | Opcional; si no se pesó se muestra «Por registrar» y se puede agregar después en la ficha. |
+| Visita del veterinario | Un solo formulario: datos y pago, a quién atendió (animales elegidos, general a todos los activos con filtro por especie, o solo la visita) y qué hizo, guardado junto. |
+| Registrar evento | Igual que antes (animales elegidos o toda una situación), con un selector de animales más limpio: búsqueda por arete o nombre y elegidos como etiquetas. |
 
 Ganado real y sitio, confirmado el 2026-11-30:
 
@@ -189,7 +201,7 @@ Pendientes:
 
 ## Aceptación
 
-1. `database.sql` se ejecuta sin errores en un PostgreSQL 15 vacío y crea 50 tablas, 7 vistas y 10 triggers en `snake_case`.
+1. `database.sql` se ejecuta sin errores en un PostgreSQL 15 vacío y crea 47 tablas, 7 vistas y 10 triggers en `snake_case`.
 2. Registrar ordeña de un bovino, de un macho o de una cabra con retiro de leche falla en la base de datos.
 3. Registrar la matanza de un bovino o de un cabrito con retiro de carne falla.
 4. Asignar a un animal una raza o situación de otra especie falla.

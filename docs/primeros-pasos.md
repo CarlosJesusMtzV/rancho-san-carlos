@@ -75,9 +75,10 @@ docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1
 docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1 < docs/migrations/2026-11-16-08-limpieza-tablas.sql
 docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1 < docs/migrations/2026-11-19-09-empadre-razas-situaciones.sql
 docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1 < docs/migrations/2026-11-30-10-nombre-senas-razas.sql
+docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1 < docs/migrations/2026-11-30-11-sin-empadre-sementales.sql
 ```
 
-La migración 08 quita 7 tablas que no se usaban (equipo, vehículos e instalaciones) y se detiene si alguna tiene datos. La migración 09 cambia la monta por empadre, fija el propósito de la raza y siembra razas y situaciones; se detiene si ya hay razas, situaciones o empadres. La migración 10 agrega nombre y señas al animal y las razas Charolais, Beefmaster, Angus y Cruza.
+La migración 08 quita 7 tablas que no se usaban (equipo, vehículos e instalaciones) y se detiene si alguna tiene datos. La migración 09 cambia la monta por empadre, fija el propósito de la raza y siembra razas y situaciones; se detiene si ya hay razas, situaciones o empadres. La migración 10 agrega nombre y señas al animal y las razas Charolais, Beefmaster, Angus y Cruza. La migración 11 quita el empadre y el diagnóstico de preñez (conserva el padre de los partos ya registrados) y agrega la casilla de semental.
 
 Para cargar el ganado real del rancho sigue [`docs/carga-ganado-real.md`](carga-ganado-real.md).
 
@@ -114,9 +115,9 @@ Después crea un repositorio vacío en GitHub y sigue las instrucciones de «pus
 ## Cómo seguir
 
 1. Lee `specs/domain.spec.md`: reglas del negocio y orden de módulos.
-2. El módulo **Hato** ya está hecho: con Docker abre https://localhost:5173/panel/hato, registra primero razas en «Razas y lotes» y después los animales. Sin Docker las pantallas cargan pero muestran que no hay conexión con la API.
-3. **Sanidad** también: en https://localhost:5173/panel/sanidad registra primero los medicamentos y después las visitas y los eventos.
-4. **Reproducción** también, en https://localhost:5173/panel/reproduccion. Para diagnosticar preñez hace falta una visita del veterinario registrada en Sanidad.
+2. El módulo **Hato** ya está hecho: con Docker abre https://localhost:5173/panel/hato, las razas ya vienen cargadas en «Razas y situaciones»; registra los animales. Sin Docker las pantallas cargan pero muestran que no hay conexión con la API.
+3. **Sanidad** también: en https://localhost:5173/panel/sanidad registra primero los medicamentos; la visita del veterinario se registra en un solo formulario junto con lo que atendió.
+4. **Reproducción** en https://localhost:5173/panel/reproduccion: los partos. Para elegir al padre, marca antes al macho como «Es semental» en su ficha.
 5. **Ordeña** en https://localhost:5173/panel/ordena: una ordeña al día con el total de litros y las cabras ordeñadas; las que tienen retiro de leche no se pueden marcar.
 6. **Quesería** en https://localhost:5173/panel/queseria: tandas de canasta y panela con la leche de una ordeña, compras de asadero (de proveedor, leche de vaca), mermas y existencias con caducidad.
 7. **Matanza de cabritos** en https://localhost:5173/panel/matanza: jornadas en rastro o con matancero, peso vivo y en canal de cada cabrito y canales por vender.

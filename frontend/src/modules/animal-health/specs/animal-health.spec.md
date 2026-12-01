@@ -9,7 +9,8 @@ Pantallas del módulo Sanidad como rutas hijas de `/panel`. Consumen la API de [
 | `/panel/sanidad` | `HealthOverviewView` | Retiros vigentes y últimas visitas |
 | `/panel/sanidad/eventos/nuevo` | `HealthEventFormView` | Registrar un evento para animales o un lote. Acepta `?visita=` y `?animal=` |
 | `/panel/sanidad/historial` | `HealthHistoryView` | Eventos con filtros; acepta `?animal=` |
-| `/panel/sanidad/visitas` | `VetVisitListView` | Visitas del veterinario y alta |
+| `/panel/sanidad/visitas` | `VetVisitListView` | Visitas del veterinario |
+| `/panel/sanidad/visitas/nueva` | `VetVisitFormView` | Registrar visita con a quién atendió y qué aplicó, en un solo paso |
 | `/panel/sanidad/visitas/:id` | `VetVisitDetailView` | Datos y pago de la visita, eventos registrados |
 | `/panel/sanidad/medicamentos` | `MedicationsView` | Catálogo con retiros sugeridos |
 | `/panel/sanidad/laboratorio` | `LabTestsView` | Pruebas y resultados |
@@ -18,8 +19,8 @@ La ficha del animal en Hato enlaza a su historial sanitario y a registrar un eve
 
 ## Flujos
 
-1. **Visita del veterinario.** Se crea con fecha, nombre, honorarios y medicamentos (el total se muestra al capturar). Desde su detalle se registran los eventos, que toman la fecha de la visita.
-2. **Evento.** Destino: animales elegidos (con filtro por especie y búsqueda por arete) o un lote completo. Tipo, diagnóstico, visita opcional y medicamentos. Al elegir un medicamento se llenan sus días de retiro sugeridos, que se pueden cambiar. Vacunación y desparasitación piden al menos un medicamento.
+1. **Visita del veterinario.** Un solo formulario: fecha, nombre, honorarios y medicamentos (el total se muestra al capturar); a quién atendió (animales elegidos, general a todos los activos con filtro Todos/Solo vacas/Solo chivas, o solo registrar la visita); tipo, diagnóstico y medicamentos. Se guarda todo junto. Desde su detalle se pueden registrar más eventos, que toman la fecha de la visita.
+2. **Evento.** Destino: animales elegidos o toda una situación. El selector de animales (`AnimalPicker`, compartido con la visita) busca por arete o nombre, filtra por especie, muestra los elegidos como etiquetas que se quitan con un clic (hasta 8 y «y N más») y permite seleccionar todos los de la lista. Tipo, diagnóstico, visita opcional y medicamentos. Al elegir un medicamento se llenan sus días de retiro sugeridos, que se pueden cambiar. Vacunación y desparasitación piden al menos un medicamento.
 3. **Retiros.** El resumen muestra cada animal con retiro vigente y el primer día permitido para leche (solo cabras) y para carne.
 4. **Corrección.** Un evento mal capturado se elimina desde el historial, con confirmación; deja de contar para los retiros.
 5. **Medicamentos.** Alta y edición en la misma pantalla.

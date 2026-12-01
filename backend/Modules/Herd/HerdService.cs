@@ -8,7 +8,7 @@ namespace TecNM.Api.Modules.Herd;
 
 public sealed class HerdService(TecNMDbContext db)
 {
-    private const int MaxPageSize = 200;
+    private const int MaxPageSize = 500;
 
     // ------------------------------------------------------------------ Catálogos
 
@@ -128,6 +128,11 @@ public sealed class HerdService(TecNMDbContext db)
             _ => throw ApiException.BadRequest("El estado debe ser active, inactive o all."),
         };
 
+        if (query.Sire is { } onlySires)
+        {
+            animals = animals.Where(animal => animal.IsSire == onlySires);
+        }
+
         if (HerdRules.Clean(query.Search) is { } search)
         {
             var pattern = $"%{search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
@@ -154,6 +159,7 @@ public sealed class HerdService(TecNMDbContext db)
                 animal.LotId,
                 LotCode = animal.Lot != null ? animal.Lot.Code : null,
                 animal.Sex,
+                animal.IsSire,
                 animal.BirthDate,
                 animal.ProductionStage,
                 animal.LifecycleStatus,
@@ -176,6 +182,7 @@ public sealed class HerdService(TecNMDbContext db)
                 row.LotId,
                 row.LotCode,
                 row.Sex,
+                row.IsSire,
                 row.BirthDate,
                 HerdRules.AgeInMonths(row.BirthDate, today),
                 row.ProductionStage,
@@ -210,7 +217,7 @@ public sealed class HerdService(TecNMDbContext db)
         await ApplyAsync(animal, new AnimalFields(
             request.VisualTag, request.OfficialTag, request.BreedId, request.LotId, request.Sex, request.BirthDate,
             request.ProductionStage, request.Origin, request.BirthWeightKg, request.SireId, request.DamId,
-            request.GeneticsNotes, request.Name, request.Markings), cancellationToken);
+            request.GeneticsNotes, request.Name, request.Markings, request.IsSire), cancellationToken);
 
         db.Animals.Add(animal);
         await db.SaveChangesAsync(cancellationToken);
@@ -223,7 +230,7 @@ public sealed class HerdService(TecNMDbContext db)
         await ApplyAsync(animal, new AnimalFields(
             request.VisualTag, request.OfficialTag, request.BreedId, request.LotId, request.Sex, request.BirthDate,
             request.ProductionStage, request.Origin, request.BirthWeightKg, request.SireId, request.DamId,
-            request.GeneticsNotes, request.Name, request.Markings), cancellationToken);
+            request.GeneticsNotes, request.Name, request.Markings, request.IsSire), cancellationToken);
 
         if (animal.ExitDate is { } exitDate && animal.BirthDate > exitDate)
         {
@@ -359,7 +366,8 @@ public sealed class HerdService(TecNMDbContext db)
         int? DamId,
         string? GeneticsNotes,
         string? Name,
-        string? Markings);
+        string? Markings,
+        bool? IsSire);
 
     private async Task ApplyAsync(Animal animal, AnimalFields fields, CancellationToken cancellationToken)
     {
@@ -380,6 +388,12 @@ public sealed class HerdService(TecNMDbContext db)
         if (origin is not (AnimalOrigins.BornOnRanch or AnimalOrigins.Purchased))
         {
             throw ApiException.BadRequest("El origen debe ser nacido en el rancho o comprado.");
+        }
+
+        var isSire = fields.IsSire ?? false;
+        if (isSire && sex != "M")
+        {
+            throw ApiException.BadRequest("Solo un macho puede ser semental.");
         }
 
         var name = HerdRules.Clean(fields.Name);
@@ -469,6 +483,7 @@ public sealed class HerdService(TecNMDbContext db)
         animal.BreedId = fields.BreedId;
         animal.LotId = fields.LotId;
         animal.Sex = sex;
+        animal.IsSire = isSire;
         animal.BirthDate = fields.BirthDate;
         animal.ProductionStage = stage;
         animal.Origin = origin;
@@ -561,6 +576,7 @@ public sealed class HerdService(TecNMDbContext db)
             animal.LotId,
             animal.Lot?.Code,
             animal.Sex,
+            animal.IsSire,
             animal.BirthDate,
             HerdRules.AgeInMonths(animal.BirthDate, RanchClock.Today),
             animal.ProductionStage,

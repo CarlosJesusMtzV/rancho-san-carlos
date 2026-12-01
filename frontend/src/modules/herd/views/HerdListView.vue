@@ -4,7 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
-import { UiAlert, UiBasePage, UiButton, UiCard, UiChip, UiField, UiLoadError, UiMetric, UiTable } from '../../../shared/components'
+import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard, UiChip, UiField, UiLoadError, UiMetric, UiTable } from '../../../shared/components'
 import { listAnimals } from '../api/herdApi'
 import LifecycleBadge from '../components/LifecycleBadge.vue'
 import SpeciesTag from '../components/SpeciesTag.vue'
@@ -197,6 +197,7 @@ onMounted(() => {
             <template #cell-visualTag="{ row }">
               <RouterLink class="panel-link" :to="{ name: 'herd-animal', params: { id: row.id } }">{{ row.visualTag }}</RouterLink>
               <span v-if="row.name" class="panel-muted"> · {{ row.name }}</span>
+              <UiBadge v-if="row.isSire" tone="purple" style="margin-left: 6px">Semental</UiBadge>
             </template>
             <template #cell-speciesName="{ row }"><SpeciesTag :species-id="row.speciesId" /></template>
             <template #cell-sex="{ row }">{{ sexLabels[row.sex] }}</template>

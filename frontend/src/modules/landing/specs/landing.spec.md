@@ -20,7 +20,7 @@ Página pública en `/`, fuera de `MainLayout`: tiene encabezado y pie propios. 
 - Sin sellos ni nombres de autoridades o normas (SINIIGA, SENASICA, NOM) mientras el rancho no tenga la certificación correspondiente; el pie muestra compromisos propios.
 - El pedido no se envía: «Copiar resumen» deja el texto en el portapapeles. La pantalla lo dice explícitamente.
 - La trazabilidad se anuncia como demostración mientras no exista la API.
-- Fotos locales en `frontend/public/img/`: `queso-canasta.jpg`, `queso-panela.jpg`, `queso-asadero.jpg`, `cabritos.jpg`, `becerros.jpg` y `hero.jpg` (opcional). Si falta una foto de producto se muestra el emblema «SC»; sin `hero.jpg` queda el patrón de semidesierto. No se enlazan imágenes de terceros.
+- Fotos propias del rancho (2026-12-01), recortadas a 3:2, con color y nitidez ajustados y la letra chica de la etiqueta (RFC, domicilio, teléfono) difuminada, en `frontend/public/img/`: `queso-canasta.jpg`, `queso-panela.jpg`, `queso-asadero.jpg`, `cabritos.jpg`, `becerros.jpg` y `hero.jpg` (opcional). Si falta una foto de producto se muestra el emblema «SC»; sin `hero.jpg` queda el patrón de semidesierto. No se enlazan imágenes de terceros.
 - Clases CSS con prefijo `lp-` en `styles/landing.css`; colores y fuentes desde los tokens `--color-*`, `--brand-*` y `--font-*`. Las piezas impresas (sello y etiqueta) usan colores fijos.
 - Textos públicos sin referencias internas al manual de marca (bloques, secciones, códigos hexadecimales, porcentajes de escala).
 

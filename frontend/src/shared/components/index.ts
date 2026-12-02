@@ -30,3 +30,4 @@ export type { BrandOptions, NavigationItem, NavigationLink, NavigationGroup } fr
 export { default as UiBasePage } from './UiBasePage.vue'
 export { default as UiChart } from './UiChart.vue'
 export type { ChartSeriesInput } from './UiChart.vue'
+export { default as UiCollapse } from './UiCollapse.vue'

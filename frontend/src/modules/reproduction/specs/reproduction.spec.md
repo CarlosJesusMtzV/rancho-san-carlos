@@ -18,3 +18,7 @@ Consume la API de [`backend/Modules/Reproduction/specs/reproduction.spec.md`](..
 1. Con la API real: registrar un parto de La Lola con Paquito como padre y una cría sin peso muestra en la tabla «Paquito», «peso por registrar» y «N/A».
 2. El selector de padre solo ofrece sementales de la especie de la madre.
 3. Sin desbordamiento horizontal a 375 px.
+
+## Gráfica y paginado
+
+Arriba de la lista, «Partos por mes y temporada» (se abre y se cierra): crías nacidas por mes en 12 meses, por especie, siguiendo los filtros, con los meses de más partos en el resumen. La lista se muestra de 15 en 15.

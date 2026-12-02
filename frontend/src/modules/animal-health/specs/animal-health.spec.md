@@ -9,7 +9,7 @@ Pantallas del módulo Sanidad como rutas hijas de `/panel`. Consumen la API de [
 | `/panel/sanidad` | `HealthOverviewView` | Retiros vigentes y últimas visitas |
 | `/panel/sanidad/eventos/nuevo` | `HealthEventFormView` | Registrar un evento para animales o un lote. Acepta `?visita=` y `?animal=` |
 | `/panel/sanidad/historial` | `HealthHistoryView` | Eventos con filtros; acepta `?animal=` |
-| `/panel/sanidad/visitas` | `VetVisitListView` | Visitas del veterinario |
+| `/panel/sanidad/visitas` | `VetVisitListView` | Visitas del veterinario y gráfica plegable «Cuántas veces vino» (visitas por mes de 12 meses, por veterinario) |
 | `/panel/sanidad/visitas/nueva` | `VetVisitFormView` | Registrar visita con a quién atendió y qué aplicó, en un solo paso |
 | `/panel/sanidad/veterinarios` | `VeterinariansView` | Lista de veterinarios: agregar, editar, dar de baja o de alta |
 | `/panel/sanidad/visitas/:id` | `VetVisitDetailView` | Datos y pago de la visita, eventos registrados |

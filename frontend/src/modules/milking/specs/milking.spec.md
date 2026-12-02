@@ -28,3 +28,7 @@ Pantallas del módulo Ordeña como rutas hijas de `/panel`. Consumen la API de [
 2. Una cabra tratada con retiro aparece deshabilitada con su fecha de liberación.
 3. Elegir una fecha con ordeña muestra el aviso con enlace para editar.
 4. Compila; sin desbordamiento horizontal a 375 px en claro y oscuro.
+
+## Lista de cabras y ordeñas recientes
+
+Las cabras que se pueden ordeñar se ven en filas, como la lista del hato: casilla, arete, nombre, raza y situación; un clic en la fila la marca. Las ordeñas recientes se muestran de 15 en 15.

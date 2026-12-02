@@ -4,7 +4,7 @@ import { RouterLink } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
-import { UiBasePage, UiCard, UiLoadError, UiMetric, UiTable } from '../../../shared/components'
+import { UiBasePage, UiCard, UiChart, UiCollapse, UiLoadError, UiMetric, UiTable } from '../../../shared/components'
 import { formatDate, formatMoney } from '../../../shared/utils/format'
 import { listVisits } from '../api/healthApi'
 import type { VetVisitSummary } from '../types/health'
@@ -14,6 +14,40 @@ const error = ref('')
 
 const totalPaid = computed(() => (visits.value ?? []).reduce((sum, visit) => sum + (visit.total ?? 0), 0))
 const totalMedication = computed(() => (visits.value ?? []).reduce((sum, visit) => sum + (visit.medicationCost ?? 0), 0))
+
+// Gráfica: visitas por mes de los últimos 12 meses, por veterinario (los 3 que más vienen y «Otros»).
+const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+const months = computed(() => {
+  const now = new Date()
+  return Array.from({ length: 12 }, (_, i) => {
+    const day = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1)
+    return { key: `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}`, label: `${monthNames[day.getMonth()]} ${String(day.getFullYear()).slice(2)}` }
+  })
+})
+const chartSeries = computed(() => {
+  const list = (visits.value ?? []).filter((visit) => months.value.some((month) => visit.visitDate.startsWith(month.key)))
+  const counts = new Map<string, number>()
+  for (const visit of list) counts.set(visit.vetName, (counts.get(visit.vetName) ?? 0) + 1)
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
+  const named = top.slice(0, 3)
+  const series = named.map((name) => ({
+    key: name,
+    label: name,
+    values: months.value.map((month) => list.filter((visit) => visit.vetName === name && visit.visitDate.startsWith(month.key)).length),
+  }))
+  if (top.length > 3)
+    series.push({
+      key: 'otros',
+      label: 'Otros',
+      values: months.value.map((month) => list.filter((visit) => !named.includes(visit.vetName) && visit.visitDate.startsWith(month.key)).length),
+    })
+  return series
+})
+const chartSummary = computed(() => {
+  const total = chartSeries.value.reduce((sum, serie) => sum + serie.values.reduce((a, b) => a + b, 0), 0)
+  const first = chartSeries.value[0]
+  return total ? `${total} visitas en 12 meses${first ? ` · la mayoría de ${first.label}` : ''}` : 'Sin visitas en 12 meses'
+})
 
 const columns = [
   { key: 'visitDate' as const, label: 'Fecha' },
@@ -58,6 +92,18 @@ onMounted(load)
           <UiCard metric><UiMetric label="Pagado al veterinario" :value="formatMoney(totalPaid)" :description="`${visits.length} visita${visits.length === 1 ? '' : 's'}`" /></UiCard>
           <UiCard metric><UiMetric label="De eso, medicamentos" :value="formatMoney(totalMedication)" /></UiCard>
         </div>
+        <UiCollapse title="Cuántas veces vino" :summary="chartSummary" :default-open="false" storage-key="visitas-grafica">
+          <UiChart
+            title="Visitas del veterinario por mes"
+            hide-title
+            :labels="months.map((month) => month.label)"
+            :series="chartSeries"
+            unit="visitas" unit-singular="visita"
+            :decimals="0"
+            period-word="mes"
+            partial-last
+          />
+        </UiCollapse>
         <UiCard title="Visitas">
           <p v-if="visits.length === 0" class="panel-muted">Aún no hay visitas registradas.</p>
           <UiTable v-else label="Visitas del veterinario" :columns="columns" :rows="visits">

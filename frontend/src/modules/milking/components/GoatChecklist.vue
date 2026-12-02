@@ -39,6 +39,12 @@ function toggle(id: number, checked: boolean): void {
   selected.value = checked ? [...selected.value, id] : selected.value.filter((item) => item !== id)
 }
 
+// Clic en cualquier parte de la fila marca o desmarca (la casilla y el arete ya lo hacen solos).
+function onRow(event: MouseEvent, id: number): void {
+  if ((event.target as HTMLElement).closest('input, label')) return
+  toggle(id, !selected.value.includes(id))
+}
+
 function toggleAll(): void {
   selected.value = allSelected.value ? [] : available.value.map((goat) => goat.animalId)
 }
@@ -53,23 +59,39 @@ function toggleAll(): void {
     </div>
 
     <p v-if="available.length === 0" class="panel-muted">Ninguna cabra se puede ordeñar el {{ formatDate(date) }}.</p>
-    <ul v-else class="mk-grid" role="group" aria-label="Cabras ordeñadas">
-      <li v-for="goat in visible" :key="goat.animalId">
-        <label class="mk-goat" :class="{ 'mk-goat--on': selected.includes(goat.animalId) }">
-          <input type="checkbox" :checked="selected.includes(goat.animalId)" @change="toggle(goat.animalId, ($event.target as HTMLInputElement).checked)" />
-          <span class="mk-text">
-            <span class="mk-tag">{{ goat.visualTag }}</span>
-            <span class="mk-name">{{ goat.name ?? '' }}</span>
-            <span class="mk-meta">
-              {{ goat.breedName ?? '' }}<template v-if="goat.breedName && (goat.lotCode || isDry(goat))"> · </template>
-              <template v-if="isDry(goat)">Seca, no se marca sola</template>
-              <template v-else>{{ goat.lotCode ?? '' }}</template>
-            </span>
-          </span>
-        </label>
-      </li>
-      <li v-if="visible.length === 0" class="panel-muted mk-none">Ninguna cabra coincide.</li>
-    </ul>
+    <div v-else class="table-wrap mk-table" role="group" aria-label="Cabras ordeñadas">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" class="mk-check"><span class="visually-hidden">Ordeñada</span></th>
+            <th scope="col">Arete</th>
+            <th scope="col">Nombre</th>
+            <th scope="col">Raza</th>
+            <th scope="col">Situación</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="goat in visible" :key="goat.animalId" class="mk-row" :class="{ 'mk-row--on': selected.includes(goat.animalId) }" @click="onRow($event, goat.animalId)">
+            <td class="mk-check">
+              <input
+                :id="`mk-${goat.animalId}`"
+                type="checkbox"
+                :checked="selected.includes(goat.animalId)"
+                @change="toggle(goat.animalId, ($event.target as HTMLInputElement).checked)"
+              />
+            </td>
+            <td><label class="mk-tag" :for="`mk-${goat.animalId}`">{{ goat.visualTag }}</label></td>
+            <td>{{ goat.name ?? '—' }}</td>
+            <td>{{ goat.breedName ?? '—' }}</td>
+            <td>
+              <span v-if="isDry(goat)" class="mk-dry">Seca, no se marca sola</span>
+              <template v-else>{{ goat.lotCode ?? '—' }}</template>
+            </td>
+          </tr>
+          <tr v-if="visible.length === 0"><td colspan="5" class="panel-muted">Ninguna cabra coincide.</td></tr>
+        </tbody>
+      </table>
+    </div>
 
     <p v-if="blockedSummary" class="panel-muted mk-note">{{ blockedSummary }}</p>
   </div>
@@ -81,36 +103,14 @@ function toggleAll(): void {
 .mk-head :deep(.field) { flex: 1 1 220px; max-width: 360px; margin-bottom: 0; }
 .mk-count { margin: 0; align-self: center; }
 .mk-all { flex: none; }
-.mk-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
-  gap: 10px;
-  max-height: 420px;
-  overflow-y: auto;
-  margin: 0;
-  padding: 2px;
-  list-style: none;
-}
-.mk-goat {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  height: 100%;
-  min-height: 64px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface-white);
-  cursor: pointer;
-}
-.mk-goat:hover { border-color: var(--color-border-focus); }
-.mk-goat--on { border-color: var(--color-border-focus); background: color-mix(in srgb, var(--color-border-focus) 9%, var(--color-surface-white)); }
-.mk-goat input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--color-primary); flex: none; }
-.mk-text { display: grid; gap: 1px; min-width: 0; }
-.mk-tag { font-weight: 700; font-variant-numeric: tabular-nums; }
-.mk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mk-name:empty { display: none; }
-.mk-meta { font-size: 0.82rem; color: var(--color-text-muted); }
+.mk-table { max-height: 460px; overflow-y: auto; }
+.mk-table thead th { position: sticky; top: 0; z-index: 1; }
+.mk-check { width: 44px; text-align: center; }
+.mk-check input { width: 18px; height: 18px; accent-color: var(--color-primary); cursor: pointer; vertical-align: middle; }
+.mk-row { cursor: pointer; }
+.mk-row--on td { background: color-mix(in srgb, var(--color-border-focus) 8%, transparent); }
+.mk-tag { font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.mk-dry { font-size: 0.85rem; color: var(--color-text-muted); }
 .mk-none { padding: 8px; }
-.mk-note { margin: 0; }
+.mk-note { margin: 4px 0 0; }
 </style>

@@ -182,14 +182,17 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
         return new ChartSeries(key, label, values.Select(item => decimal.Round(item, 2)).ToList());
     }
 
-    public async Task<DashboardCharts> GetChartsAsync(string? group, CancellationToken cancellationToken)
+    public async Task<DashboardCharts> GetChartsAsync(string? group, string? only, CancellationToken cancellationToken)
     {
         var today = RanchClock.Today;
         var buckets = MakeBuckets(group, today);
         var from = buckets.From;
+        // only: lista separada por comas (births, milking, cheese) para pedir solo esas gráficas.
+        var wanted = (only ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
+        bool Want(string key) => wanted.Count == 0 || wanted.Contains(key);
 
         List<ChartSeries>? births = null;
-        if (user.Has(Permissions.ReproRead))
+        if (Want("births") && user.Has(Permissions.ReproRead))
         {
             var rows = await db.BirthEvents.AsNoTracking().Where(birth => birth.BirthDate >= from && birth.BirthDate <= today)
                 .Select(birth => new { birth.BirthDate, birth.Dam.SpeciesId, birth.OffspringCount }).ToListAsync(cancellationToken);
@@ -201,7 +204,7 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
         }
 
         List<ChartSeries>? milking = null;
-        if (user.Has(Permissions.MilkingRead))
+        if (Want("milking") && user.Has(Permissions.MilkingRead))
         {
             var lots = await db.MilkLots.AsNoTracking().Where(lot => lot.CollectionDate >= from && lot.CollectionDate <= today)
                 .Select(lot => new { lot.CollectionDate, lot.TotalLiters }).ToListAsync(cancellationToken);
@@ -210,7 +213,7 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
 
         List<ChartSeries>? purchases = null, batches = null, cheeseSold = null, asadero = null;
         List<StoreConsumption>? stores = null;
-        if (user.Has(Permissions.CheeseRead))
+        if (Want("cheese") && user.Has(Permissions.CheeseRead))
         {
             var milk = await db.MilkPurchases.AsNoTracking().Where(purchase => purchase.PurchaseDate >= from && purchase.PurchaseDate <= today)
                 .Select(purchase => new { purchase.PurchaseDate, purchase.Liters, purchase.SupplierId, purchase.Supplier.CompanyName }).ToListAsync(cancellationToken);

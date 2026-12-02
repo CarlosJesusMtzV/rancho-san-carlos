@@ -17,6 +17,11 @@ const today = todayIso()
 
 const summary = ref<MilkSummary | null>(null)
 const days = ref<MilkDaySummary[] | null>(null)
+// Ordeñas recientes de 15 en 15.
+const PAGE = 15
+const daysPage = ref(1)
+const dayPages = computed(() => Math.max(1, Math.ceil((days.value?.length ?? 0) / PAGE)))
+const pagedDays = computed(() => (days.value ?? []).slice((daysPage.value - 1) * PAGE, daysPage.value * PAGE))
 const goats = ref<MilkingGoat[]>([])
 const error = ref('')
 
@@ -151,7 +156,7 @@ onMounted(async () => {
 
       <UiCard title="Ordeñas recientes" description="Últimos 60 días.">
         <p v-if="days.length === 0" class="panel-muted">Aún no hay ordeñas registradas.</p>
-        <UiTable v-else label="Ordeñas de los últimos 60 días" :columns="columns" :rows="days">
+        <UiTable v-else label="Ordeñas de los últimos 60 días" :columns="columns" :rows="pagedDays">
           <template #cell-collectionDate="{ row }">
             <RouterLink class="panel-link" :to="{ name: 'milking-day', params: { id: row.id } }">{{ formatDate(row.collectionDate) }}</RouterLink>
           </template>
@@ -159,6 +164,11 @@ onMounted(async () => {
           <template #cell-litersPerGoat="{ row }">{{ liters(row.litersPerGoat) }}</template>
           <template #cell-notes="{ row }">{{ row.notes ?? '—' }}</template>
         </UiTable>
+        <nav v-if="dayPages > 1" class="panel-pager" aria-label="Páginas de ordeñas">
+          <UiButton variant="secondary" :disabled="daysPage <= 1" @click="daysPage--">Anterior</UiButton>
+          <span>Página {{ daysPage }} de {{ dayPages }}</span>
+          <UiButton variant="secondary" :disabled="daysPage >= dayPages" @click="daysPage++">Siguiente</UiButton>
+        </nav>
       </UiCard>
     </div>
 

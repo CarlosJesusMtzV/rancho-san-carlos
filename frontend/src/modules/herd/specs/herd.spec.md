@@ -50,3 +50,7 @@ Pantallas del módulo Hato dentro de `MainLayout`, como rutas hijas de `/panel`.
 5. La ficha muestra el último peso, agrega un pesaje y lo lista primero.
 6. Dar de baja pide confirmación y la ficha queda como inactiva sin formulario de pesaje.
 7. Compila con `npm --prefix frontend run build`; sin desbordamiento horizontal a 375 px en claro y oscuro.
+
+## Paginado
+
+La lista de animales muestra 15 por página.

@@ -32,7 +32,6 @@ Quesería y ventas (unos 2 meses):
 - Comprador de panela: de 8 a 12 panelas.
 - Clientes de casa con encargo de 1 a 3 canastas; algunos llegan como pedidos de la página (folio).
 - En la casa quedan unos kilos de canasta y de 4 a 7 panelas para la gente que viene a comprar.
-- Consumo propio casi nulo: una panela de vez en cuando.
 - Asadero: se compran de 60 a 75 piezas de medio kilo cada semana y se venden en tiendas y en la casa.
 - Algunos cabritos machos vendidos en pie a $300 el kilo.
 - Pedidos de la página de hoy: dos por confirmar y uno confirmado para mañana.
@@ -503,8 +502,7 @@ def write_sql(path: str, today: dt.date) -> str:
             home_pieces = home_pieces[count:]
         canasta = round(sum(canasta_pieces), 2)
         panela_buyer = rng.choice([9, 10, 10, 10, 11])
-        own_panela = 1 if rng.random() < 0.1 else 0
-        panela_home = panelas - panela_buyer - own_panela
+        panela_home = panelas - panela_buyer
         own = round(own_milk[made - dt.timedelta(days=1)] + own_milk[made], 2)
         bought = bought_by_day[made - dt.timedelta(days=1)] + bought_by_day[made]
         code = f'QF-{made:%Y%m%d}'
@@ -576,10 +574,6 @@ def write_sql(path: str, today: dt.date) -> str:
                 if items:
                     lines += order('Público en general', day, items, 'cash', False)
                     totals['orders'] += 1
-            if offset == 1 and own_panela:
-                lines.append('    INSERT INTO cheese_stock_adjustments (cheese_batch_output_id, adjustment_date, reason, quantity, notes)'
-                             f" SELECT o.id, {q(day)}, 'own_use', 1, 'Una panela para la casa' FROM cheese_batch_outputs o JOIN products p ON p.id = o.product_id"
-                             f" WHERE o.cheese_batch_id = v_batch AND p.sku = 'QSO-PAN';")
         lines += ['END', '$$;', '']
 
     # ------------------------------------------------------------ Pedidos de la página de hoy

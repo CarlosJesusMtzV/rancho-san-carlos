@@ -4,18 +4,15 @@ import { RouterLink } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
-import { UiBasePage, UiCard, UiLoadError, UiTable, UiToast } from '../../../shared/components'
+import { UiBasePage, UiCard, UiLoadError, UiTable } from '../../../shared/components'
 import { formatDate, formatMoney } from '../../../shared/utils/format'
-import { deleteAdjustment, listAdjustments, listBatches, listPurchases } from '../api/cheeseApi'
-import { formatQuantity, reasonLabels } from '../data/labels'
-import type { CheeseBatch, CheesePurchase, StockAdjustment } from '../types/cheese'
+import { listBatches, listPurchases } from '../api/cheeseApi'
+import { formatQuantity } from '../data/labels'
+import type { CheeseBatch, CheesePurchase } from '../types/cheese'
 
-const toast = ref<InstanceType<typeof UiToast> | null>(null)
 const batches = ref<CheeseBatch[] | null>(null)
 const purchases = ref<CheesePurchase[] | null>(null)
-const adjustments = ref<StockAdjustment[] | null>(null)
 const error = ref('')
-const deletingId = ref<number | null>(null)
 
 const batchColumns = [
   { key: 'code' as const, label: 'Tanda' },
@@ -32,36 +29,13 @@ const purchaseColumns = [
   { key: 'unitCost' as const, label: 'Costo' },
   { key: 'total' as const, label: 'Total' },
 ]
-const adjustmentColumns = [
-  { key: 'adjustmentDate' as const, label: 'Fecha' },
-  { key: 'code' as const, label: 'Queso' },
-  { key: 'reason' as const, label: 'Motivo' },
-  { key: 'quantity' as const, label: 'Cantidad' },
-  { key: 'notes' as const, label: 'Notas' },
-  { key: 'id' as const, label: 'Acciones' },
-]
-
 async function load(): Promise<void> {
   error.value = ''
   try {
     // Las compras llevan costos: solo las ve quien administra la quesería.
-    ;[batches.value, purchases.value, adjustments.value] = await Promise.all([listBatches(), can('cheese.purchases') ? listPurchases() : [], listAdjustments()])
+    ;[batches.value, purchases.value] = await Promise.all([listBatches(), can('cheese.purchases') ? listPurchases() : []])
   } catch (cause) {
     error.value = getApiErrorMessage(cause)
-  }
-}
-
-async function remove(item: StockAdjustment): Promise<void> {
-  if (deletingId.value !== null) return
-  deletingId.value = item.id
-  try {
-    await deleteAdjustment(item.id)
-    toast.value?.show(`Salida de ${formatQuantity(item.quantity, item.saleUnit)} de ${item.productName} eliminada; vuelve a la existencia.`)
-    await load()
-  } catch (cause) {
-    toast.value?.show(getApiErrorMessage(cause))
-  } finally {
-    deletingId.value = null
   }
 }
 
@@ -69,7 +43,7 @@ onMounted(load)
 </script>
 
 <template>
-  <UiBasePage fluid title="Historial de quesería" :description="can('cheese.purchases') ? 'Tandas, compras de asadero y salidas que no son venta, de los últimos 90 días.' : 'Tandas y salidas que no son venta, de los últimos 90 días.'">
+  <UiBasePage fluid title="Historial de quesería" :description="can('cheese.purchases') ? 'Tandas y compras de asadero de los últimos 90 días.' : 'Tandas de los últimos 90 días.'">
     <template #actions>
       <div class="panel-toolbar">
         <RouterLink class="btn secondary" :to="{ name: 'cheese' }">Volver a quesería</RouterLink>
@@ -77,7 +51,7 @@ onMounted(load)
     </template>
 
     <UiLoadError v-if="error" :message="error" @retry="load" />
-    <p v-else-if="!batches || !purchases || !adjustments" aria-busy="true">Cargando…</p>
+    <p v-else-if="!batches || !purchases" aria-busy="true">Cargando…</p>
 
     <div v-else class="stack">
       <UiCard title="Tandas" :description="`${batches.length} registrada${batches.length === 1 ? '' : 's'}`">
@@ -108,31 +82,6 @@ onMounted(load)
           <template #cell-total="{ row }"><strong>{{ formatMoney(row.total) }}</strong></template>
         </UiTable>
       </UiCard>
-
-      <UiCard title="Mermas, consumo propio y regalos" :description="`${adjustments.length} registrada${adjustments.length === 1 ? '' : 's'}`">
-        <p v-if="adjustments.length === 0" class="panel-muted">Sin salidas registradas.</p>
-        <UiTable v-else label="Salidas de queso que no son venta" :columns="adjustmentColumns" :rows="adjustments">
-          <template #cell-adjustmentDate="{ row }">{{ formatDate(row.adjustmentDate) }}</template>
-          <template #cell-code="{ row }">{{ row.productName }} <span class="panel-muted">· {{ row.code }}</span></template>
-          <template #cell-reason="{ row }">{{ reasonLabels[row.reason] }}</template>
-          <template #cell-quantity="{ row }">{{ formatQuantity(row.quantity, row.saleUnit) }}</template>
-          <template #cell-notes="{ row }">{{ row.notes ?? '—' }}</template>
-          <template #cell-id="{ row }">
-            <button
-              v-if="can('cheese.delete')"
-              type="button"
-              class="panel-icon-button"
-              :disabled="deletingId !== null"
-              :aria-label="`Eliminar salida de ${row.productName} del ${formatDate(row.adjustmentDate)}`"
-              @click="remove(row)"
-            >
-              Eliminar
-            </button>
-          </template>
-        </UiTable>
-      </UiCard>
     </div>
-
-    <UiToast ref="toast" />
   </UiBasePage>
 </template>

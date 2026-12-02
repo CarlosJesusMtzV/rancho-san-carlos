@@ -1,31 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
-import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard, UiDialog, UiField, UiLoadError, UiMetric, UiTable, UiToast, UiToggle } from '../../../shared/components'
-import { formatDate, todayIso } from '../../../shared/utils/format'
-import { createAdjustment, getSummary, listStock } from '../api/cheeseApi'
+import { UiBadge, UiBasePage, UiCard, UiLoadError, UiMetric, UiTable, UiToast, UiToggle } from '../../../shared/components'
+import { formatDate } from '../../../shared/utils/format'
+import { getSummary, listStock } from '../api/cheeseApi'
 import ProductionCharts from '../components/ProductionCharts.vue'
-import { formatQuantity, reasonOptions, unitLabel } from '../data/labels'
-import type { AdjustmentReason, CheeseSummary, StockItem } from '../types/cheese'
+import { formatQuantity } from '../data/labels'
+import type { CheeseSummary, StockItem } from '../types/cheese'
 
 const route = useRoute()
 const router = useRouter()
 const toast = ref<InstanceType<typeof UiToast> | null>(null)
-const today = todayIso()
 
 const summary = ref<CheeseSummary | null>(null)
 const stock = ref<StockItem[] | null>(null)
 const showAll = ref(false)
 const error = ref('')
-
-const target = ref<StockItem | null>(null)
-const dialogOpen = ref(false)
-const form = reactive({ reason: 'waste' as AdjustmentReason, quantity: '', date: today, notes: '' })
-const saveError = ref('')
-const saving = ref(false)
 
 const rows = computed(() => (stock.value ?? []).map((item) => ({ ...item, id: `${item.source}-${item.sourceId}` })))
 const columns = [
@@ -33,7 +26,6 @@ const columns = [
   { key: 'productName' as const, label: 'Queso' },
   { key: 'entryDate' as const, label: 'Entró' },
   { key: 'available' as const, label: 'Disponible' },
-  { key: 'id' as const, label: 'Acciones' },
 ]
 
 const detailRoute = (item: StockItem) =>
@@ -54,46 +46,6 @@ async function toggleAll(value: boolean): Promise<void> {
     stock.value = await listStock(value)
   } catch (cause) {
     toast.value?.show(getApiErrorMessage(cause))
-  }
-}
-
-function openAdjustment(item: StockItem): void {
-  target.value = item
-  Object.assign(form, { reason: 'waste', quantity: '', date: today, notes: '' })
-  saveError.value = ''
-  dialogOpen.value = true
-}
-
-async function saveAdjustment(): Promise<void> {
-  const item = target.value
-  if (!item || saving.value) return
-  saveError.value = ''
-  const quantity = Number(form.quantity)
-  if (!(quantity > 0)) {
-    saveError.value = 'Indica cuánto queso sale.'
-    return
-  }
-  if (quantity > item.available) {
-    saveError.value = `Solo hay ${formatQuantity(item.available, item.saleUnit)}.`
-    return
-  }
-  saving.value = true
-  try {
-    const saved = await createAdjustment({
-      source: item.source,
-      sourceId: item.sourceId,
-      adjustmentDate: form.date,
-      reason: form.reason,
-      quantity,
-      notes: form.notes.trim() || null,
-    })
-    dialogOpen.value = false
-    toast.value?.show(`Se descontaron ${formatQuantity(saved.quantity, saved.saleUnit)} de ${saved.productName} (${saved.code}).`)
-    await load()
-  } catch (cause) {
-    saveError.value = getApiErrorMessage(cause)
-  } finally {
-    saving.value = false
   }
 }
 
@@ -150,48 +102,14 @@ onMounted(async () => {
           </template>
           <template #cell-entryDate="{ row }">{{ formatDate(row.entryDate) }}</template>
           <template #cell-available="{ row }">
-            <strong>{{ formatQuantity(row.available, row.saleUnit) }}</strong>
+            <UiBadge v-if="row.available <= 0" tone="warning">Agotado</UiBadge>
+            <strong v-else>{{ formatQuantity(row.available, row.saleUnit) }}</strong>
             <span class="panel-muted"> de {{ formatQuantity(row.quantityIn, row.saleUnit) }}</span>
             <span v-if="row.piecesIn" class="panel-muted"> · {{ row.piecesLeft }} de {{ row.piecesIn }} piezas</span>
-          </template>
-          <template #cell-id="{ row }">
-            <button
-              v-if="row.available > 0 && can('cheese.produce')"
-              type="button"
-              class="panel-icon-button panel-icon-button--neutral"
-              :aria-label="`Registrar merma de ${row.productName} ${row.code}`"
-              @click="openAdjustment(row)"
-            >
-              Merma
-            </button>
-            <span v-else class="panel-muted">{{ row.available > 0 ? '—' : 'Agotado' }}</span>
           </template>
         </UiTable>
       </UiCard>
     </div>
-
-    <UiDialog v-model="dialogOpen" :title="`Salida de ${target?.productName ?? ''}`">
-      <form id="ch-adjustment-form" class="ui-form" novalidate @submit.prevent="saveAdjustment">
-        <p v-if="target">{{ target.code }} · disponible: <strong>{{ formatQuantity(target.available, target.saleUnit) }}</strong></p>
-        <UiField v-model="form.reason" as="select" label="Motivo *" :options="reasonOptions" />
-        <UiField
-          v-model="form.quantity"
-          :label="`Cantidad (${target ? unitLabel(target.saleUnit) : ''}) *`"
-          type="number"
-          min="0"
-          :max="String(target?.available ?? '')"
-          :step="target?.saleUnit === 'kg' ? '0.001' : '1'"
-          inputmode="decimal"
-        />
-        <UiField v-model="form.date" label="Fecha *" type="date" :min="target?.entryDate" :max="today" />
-        <UiField v-model="form.notes" label="Notas" maxlength="255" placeholder="Ej. Se agrietó al desmoldar" />
-        <UiAlert v-if="saveError" tone="danger" title="No se registró">{{ saveError }}</UiAlert>
-      </form>
-      <template #actions>
-        <UiButton type="submit" form="ch-adjustment-form" :loading="saving">Registrar salida</UiButton>
-        <UiButton variant="secondary" @click="dialogOpen = false">Cancelar</UiButton>
-      </template>
-    </UiDialog>
 
     <UiToast ref="toast" />
   </UiBasePage>

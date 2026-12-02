@@ -1,5 +1,10 @@
 :root {
   color-scheme: light;
+  /* Series de gráficas: orden fijo, validado (CVD) contra la superficie clara. */
+  --chart-1:#257de0;
+  --chart-2:#f47230;
+  --chart-3:#00b894;
+  --chart-4:#f2a600;
   --color-primary:#1A1918;
   --color-primary-dark:#0F0E0D;
   --color-primary-hover:#33302D;
@@ -86,6 +91,10 @@
 
 [data-theme="dark"] {
   color-scheme:dark;
+  --chart-1:#338ced;
+  --chart-2:#e76624;
+  --chart-3:#00a888;
+  --chart-4:#d28e05;
   --color-primary:#B05A3E;
   --color-primary-dark:#2A1A14;
   --color-primary-hover:#C46A4C;

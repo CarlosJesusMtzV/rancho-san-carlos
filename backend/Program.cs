@@ -113,6 +113,7 @@ builder.Services.AddScoped<CheeseService>();
 builder.Services.AddScoped<SlaughterService>();
 builder.Services.AddScoped<SalesService>();
 builder.Services.AddScoped<TecNM.Api.Modules.WebOrders.WebOrdersService>();
+builder.Services.AddScoped<TecNM.Api.Modules.Dashboard.DashboardService>();
 builder.Services.AddDbContext<TecNMDbContext>(options => options.UseNpgsql(connectionString));
 // Pedidos desde la página (sin sesión): pocas peticiones por cliente para frenar abusos.
 builder.Services.AddRateLimiter(options =>

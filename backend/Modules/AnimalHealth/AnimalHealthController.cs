@@ -22,6 +22,25 @@ public sealed class AnimalHealthController(AnimalHealthService health) : Control
     public Task<MedicationItem> UpdateMedication(int id, MedicationInput input, CancellationToken cancellationToken) =>
         health.UpdateMedicationAsync(id, input, cancellationToken);
 
+    /// <summary>Movimientos del almacén de medicamentos (envases), del más reciente al más antiguo.</summary>
+    [RequirePermission(Permissions.HealthRead)]
+    [HttpGet("storage-movements")]
+    public Task<IReadOnlyList<SupplyMovementItem>> ListMovements([FromQuery] int? medicationId, CancellationToken cancellationToken) =>
+        health.ListMovementsAsync(medicationId, cancellationToken);
+
+    [RequirePermission(Permissions.HealthWrite)]
+    [HttpPost("medications/{id:int}/movements")]
+    public async Task<ActionResult<SupplyMovementItem>> CreateMovement(int id, SupplyMovementInput input, CancellationToken cancellationToken) =>
+        StatusCode(StatusCodes.Status201Created, await health.CreateMovementAsync(id, input, cancellationToken));
+
+    [RequirePermission(Permissions.HealthDelete)]
+    [HttpDelete("storage-movements/{id:int}")]
+    public async Task<IActionResult> DeleteMovement(int id, CancellationToken cancellationToken)
+    {
+        await health.DeleteMovementAsync(id, cancellationToken);
+        return NoContent();
+    }
+
     [RequirePermission(Permissions.HealthRead)]
     [HttpGet("visits")]
     public Task<IReadOnlyList<VetVisitSummary>> ListVisits([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken cancellationToken) =>

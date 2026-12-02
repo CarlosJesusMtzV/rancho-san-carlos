@@ -72,7 +72,7 @@ function options(row: LineRow): { value: string; label: string }[] {
     row.kind === 'cheese'
       ? available.value.cheese.map((item) => ({
           value: `${item.source}:${item.sourceId}`,
-          label: `${item.productName} · ${item.code} · ${formatQuantity(item.available, item.saleUnit)} · caduca ${formatDate(item.expiresOn)}`,
+          label: `${item.productName} · ${item.code} · ${formatQuantity(item.available, item.saleUnit)} · del ${formatDate(item.entryDate)}`,
         }))
       : row.kind === 'animal'
         ? available.value.animals

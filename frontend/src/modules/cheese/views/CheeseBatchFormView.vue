@@ -7,7 +7,7 @@ import { can } from '../../../shared/auth/session'
 import { UiAlert, UiBasePage, UiButton, UiCard, UiDialog, UiField, UiLoadError, UiToast } from '../../../shared/components'
 import { addDays, formatDate, todayIso } from '../../../shared/utils/format'
 import { createBatch, deleteBatch, getBatch, getCatalog, listAvailableMilk, updateBatch } from '../api/cheeseApi'
-import { batchMaxShelfLifeDays, batchShelfLifeDays, formatQuantity, unitLabel } from '../data/labels'
+import { formatQuantity, unitLabel } from '../data/labels'
 import type { AvailableMilk, CheeseBatch, CheeseProduct } from '../types/cheese'
 
 const route = useRoute()
@@ -26,11 +26,11 @@ const ready = ref(false)
 // Por cada leche disponible: si va en la tanda y cuántos litros (clave «own-3» o «purchase-5»).
 const form = reactive({
   madeOn: today,
-  expiresOn: '',
   notes: '',
   use: {} as Record<string, boolean>,
   liters: {} as Record<string, string>,
   quantities: {} as Record<number, string>,
+  pieces: {} as Record<number, string>,
 })
 const saveError = ref('')
 const saving = ref(false)
@@ -48,7 +48,6 @@ const milkLabel = (item: AvailableMilk) =>
     : `Leche comprada a ${item.supplierName} · ${formatDate(item.date)}`
 const litersFormat = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 })
 const liters = (value: number) => `${litersFormat.format(value)} L`
-const maxExpires = computed(() => (form.madeOn ? addDays(form.madeOn, batchMaxShelfLifeDays) : ''))
 const consumed = (productId: number) => batch.value?.outputs.find((output) => output.productId === productId)?.consumed ?? 0
 
 // Al cambiar la fecha se buscan la leche de ese día y de hasta 2 días antes; se marca toda la que queda.
@@ -74,20 +73,16 @@ watch(() => form.madeOn, () => {
   if (ready.value && !batch.value) void loadMilk()
 })
 
-// La caducidad sigue a la elaboración (7 días) mientras no se haya cambiado a mano.
-watch(() => form.madeOn, (madeOn, previous) => {
-  if (!madeOn) return
-  if (!form.expiresOn || (previous && form.expiresOn === addDays(previous, batchShelfLifeDays))) {
-    form.expiresOn = addDays(madeOn, batchShelfLifeDays)
-  }
-})
-
 function fill(detail: CheeseBatch): void {
   batch.value = detail
-  Object.assign(form, { madeOn: detail.madeOn, expiresOn: detail.expiresOn, notes: detail.notes ?? '' })
+  Object.assign(form, { madeOn: detail.madeOn, notes: detail.notes ?? '' })
   form.quantities = Object.fromEntries(products.value.map((product) => {
     const output = detail.outputs.find((item) => item.productId === product.id)
     return [product.id, output ? String(output.quantity) : '']
+  }))
+  form.pieces = Object.fromEntries(products.value.map((product) => {
+    const output = detail.outputs.find((item) => item.productId === product.id)
+    return [product.id, output?.pieces ? String(output.pieces) : '']
   }))
 }
 
@@ -97,6 +92,7 @@ async function load(): Promise<void> {
     const catalog = await getCatalog()
     products.value = catalog.ownCheeses
     form.quantities = Object.fromEntries(catalog.ownCheeses.map((product) => [product.id, '']))
+    form.pieces = Object.fromEntries(catalog.ownCheeses.map((product) => [product.id, '']))
     if (editId.value) {
       fill(await getBatch(editId.value))
     } else if (typeof route.query.fecha === 'string') {
@@ -117,15 +113,14 @@ function validate(): string {
     if (!(value > 0)) return `Indica los litros de ${milkLabel(item).toLowerCase()}.`
     if (value > item.availableLiters) return `De ${milkLabel(item).toLowerCase()} quedan ${liters(item.availableLiters)}.`
   }
-  if (!form.expiresOn || form.expiresOn <= form.madeOn || form.expiresOn > maxExpires.value) {
-    return `La caducidad va del día siguiente a la elaboración hasta el ${formatDate(maxExpires.value)}.`
-  }
   const outputs = products.value.filter((product) => form.quantities[product.id])
   if (outputs.length === 0) return 'Indica lo que salió: kg de canasta o piezas de panela.'
   for (const product of outputs) {
     const value = Number(form.quantities[product.id])
     if (!(value > 0)) return `La cantidad de ${product.name} debe ser mayor que 0.`
     if (product.saleUnit === 'piece' && !Number.isInteger(value)) return `${product.name} se cuenta en piezas enteras.`
+    const pieces = form.pieces[product.id]
+    if (product.saleUnit === 'kg' && pieces && !(Number.isInteger(Number(pieces)) && Number(pieces) > 0)) return `Las piezas de ${product.name} deben ser un número entero mayor que 0.`
   }
   return ''
 }
@@ -137,14 +132,17 @@ async function save(): Promise<void> {
   saving.value = true
   const input = {
     madeOn: form.madeOn,
-    expiresOn: form.expiresOn,
     milk: chosen.value.map((item) => ({
       ...(item.source === 'own' ? { milkLotId: item.id } : { milkPurchaseId: item.id }),
       liters: Number(form.liters[keyOf(item)]),
     })),
     outputs: products.value
       .filter((product) => form.quantities[product.id])
-      .map((product) => ({ productId: product.id, quantity: Number(form.quantities[product.id]) })),
+      .map((product) => ({
+        productId: product.id,
+        quantity: Number(form.quantities[product.id]),
+        pieces: product.saleUnit === 'kg' && form.pieces[product.id] ? Number(form.pieces[product.id]) : null,
+      })),
     notes: form.notes.trim() || null,
   }
   try {
@@ -200,20 +198,11 @@ onMounted(load)
     <form v-else class="stack" novalidate @submit.prevent="save">
       <UiAlert v-if="saveError" tone="danger" title="No se guardó">{{ saveError }}</UiAlert>
 
-      <UiCard title="Fechas">
+      <UiCard title="Fecha">
         <div class="panel-form">
           <UiField v-model="form.madeOn" label="Fecha de elaboración *" type="date" :max="today" :disabled="!!batch" required
             :hint="batch ? 'La fecha no se cambia; para otra fecha elimina la tanda y regístrala de nuevo.' : undefined" />
-          <UiField
-            v-model="form.expiresOn"
-            label="Caducidad *"
-            type="date"
-            :min="form.madeOn ? addDays(form.madeOn, 1) : undefined"
-            :max="maxExpires"
-            required
-          />
         </div>
-        <p class="panel-muted">Canasta y panela duran de {{ batchShelfLifeDays }} a {{ batchMaxShelfLifeDays }} días.</p>
       </UiCard>
 
       <UiCard title="Leche" :description="`Ordeñas y compras de leche del ${formatDate(addDays(form.madeOn, -2))} al ${formatDate(form.madeOn)} con litros sin usar.`">
@@ -249,19 +238,28 @@ onMounted(load)
         </p>
       </UiCard>
 
-      <UiCard title="Lo que salió" description="Llena solo las presentaciones que se hicieron.">
+      <UiCard title="Lo que salió" description="Canasta: cuántas piezas y cuánto pesaron en total. Panela: piezas de 1 kg. Llena solo lo que se hizo.">
         <div class="panel-form">
-          <UiField
-            v-for="product in products"
-            :key="product.id"
-            v-model="form.quantities[product.id]"
-            :label="`${product.name} (${unitLabel(product.saleUnit)})`"
-            type="number"
-            min="0"
-            :step="product.saleUnit === 'kg' ? '0.001' : '1'"
-            inputmode="decimal"
-            :hint="consumed(product.id) > 0 ? `Ya salieron ${formatQuantity(consumed(product.id), product.saleUnit)}: no puede ser menos.` : undefined"
-          />
+          <template v-for="product in products" :key="product.id">
+            <UiField
+              v-if="product.saleUnit === 'kg'"
+              v-model="form.pieces[product.id]"
+              :label="`${product.name} (piezas)`"
+              type="number"
+              min="1"
+              step="1"
+              inputmode="numeric"
+            />
+            <UiField
+              v-model="form.quantities[product.id]"
+              :label="product.saleUnit === 'kg' ? `${product.name} (kg en total)` : `${product.name} (piezas de 1 kg)`"
+              type="number"
+              min="0"
+              :step="product.saleUnit === 'kg' ? '0.001' : '1'"
+              inputmode="decimal"
+              :hint="consumed(product.id) > 0 ? `Ya salieron ${formatQuantity(consumed(product.id), product.saleUnit)}: no puede ser menos.` : product.saleUnit === 'kg' && Number(form.pieces[product.id]) > 0 && Number(form.quantities[product.id]) > 0 ? `Promedio: ${(Number(form.quantities[product.id]) / Number(form.pieces[product.id])).toFixed(2)} kg por pieza.` : undefined"
+            />
+          </template>
           <UiField v-model="form.notes" label="Notas" maxlength="255" />
         </div>
       </UiCard>

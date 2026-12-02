@@ -64,3 +64,23 @@ public sealed class ActiveWithdrawalConfiguration : IEntityTypeConfiguration<Act
         builder.HasNoKey();
     }
 }
+
+public sealed class SupplyMovementConfiguration : IEntityTypeConfiguration<SupplyMovement>
+{
+    public void Configure(EntityTypeBuilder<SupplyMovement> builder)
+    {
+        builder.ToTable("supply_movements");
+        builder.Property(movement => movement.UnitCost).HasPrecision(10, 2);
+        builder.HasOne(movement => movement.Supply).WithMany().HasForeignKey(movement => movement.SupplyId);
+        builder.HasQueryFilter(movement => movement.DeletedAt == null);
+    }
+}
+
+public sealed class SupplyStockConfiguration : IEntityTypeConfiguration<SupplyStock>
+{
+    public void Configure(EntityTypeBuilder<SupplyStock> builder)
+    {
+        builder.ToView("v_supply_stock");
+        builder.HasNoKey();
+    }
+}

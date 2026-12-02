@@ -8,6 +8,8 @@ import type {
   HealthEventQuery,
   MedicationInput,
   MedicationItem,
+  SupplyMovement,
+  SupplyMovementInput,
   VetVisitDetail,
   VetVisitInput,
   VetVisitSummary,
@@ -25,6 +27,19 @@ export async function createMedication(input: MedicationInput): Promise<Medicati
 
 export async function updateMedication(id: number, input: MedicationInput): Promise<MedicationItem> {
   return (await http.put<MedicationItem>(`${base}/medications/${id}`, input)).data
+}
+
+/** Movimientos del almacén de medicamentos (envases). */
+export async function listStorageMovements(medicationId?: number): Promise<SupplyMovement[]> {
+  return (await http.get<SupplyMovement[]>(`${base}/storage-movements`, { params: { medicationId } })).data
+}
+
+export async function createStorageMovement(medicationId: number, input: SupplyMovementInput): Promise<SupplyMovement> {
+  return (await http.post<SupplyMovement>(`${base}/medications/${medicationId}/movements`, input)).data
+}
+
+export async function deleteStorageMovement(id: number): Promise<void> {
+  await http.delete(`${base}/storage-movements/${id}`)
 }
 
 export async function listVisits(range: { from?: string; to?: string } = {}): Promise<VetVisitSummary[]> {

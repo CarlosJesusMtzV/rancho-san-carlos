@@ -46,7 +46,7 @@ export interface AvailableCheese {
   productName: string
   saleUnit: SaleUnit
   available: number
-  expiresOn: string
+  entryDate: string
   unitPrice: number | null
 }
 

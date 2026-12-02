@@ -23,7 +23,6 @@ const batchColumns = [
   { key: 'milk' as const, label: 'Leche' },
   { key: 'litersUsed' as const, label: 'Litros' },
   { key: 'outputs' as const, label: 'Salió' },
-  { key: 'expiresOn' as const, label: 'Caducidad' },
 ]
 const purchaseColumns = [
   { key: 'code' as const, label: 'Compra' },
@@ -96,7 +95,6 @@ onMounted(load)
           </template>
           <template #cell-litersUsed="{ row }">{{ row.litersUsed }} L<span v-if="row.purchasedLiters" class="panel-muted"> ({{ row.purchasedLiters }} comprados)</span></template>
           <template #cell-outputs="{ row }">{{ row.outputs.map((output) => `${formatQuantity(output.quantity, output.saleUnit)} de ${output.productName.toLowerCase()}`).join(', ') }}</template>
-          <template #cell-expiresOn="{ row }">{{ formatDate(row.expiresOn) }}</template>
         </UiTable>
       </UiCard>
 

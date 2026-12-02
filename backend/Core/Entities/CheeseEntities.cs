@@ -25,6 +25,8 @@ public sealed class Product : AuditableEntity
     public string? Description { get; set; }
     public string SaleUnit { get; set; } = string.Empty;
     public decimal? UnitPrice { get; set; }
+    /// <summary>Peso fijo de una pieza: panela 1 kg, asadero 0.5 kg.</summary>
+    public decimal? PieceWeightKg { get; set; }
 
     public ProductType ProductType { get; set; } = null!;
 }
@@ -46,7 +48,6 @@ public sealed class CheeseBatch : AuditableEntity
     public int Id { get; set; }
     public string Code { get; set; } = string.Empty;
     public DateOnly MadeOn { get; set; }
-    public DateOnly ExpiresOn { get; set; }
     public decimal LitersUsed { get; set; }
     public string? Notes { get; set; }
 
@@ -89,6 +90,8 @@ public sealed class CheeseBatchOutput : AuditableEntity
     public int CheeseBatchId { get; set; }
     public int ProductId { get; set; }
     public decimal Quantity { get; set; }
+    /// <summary>Piezas de canasta (el queso por kilo); la panela ya se cuenta en piezas.</summary>
+    public short? Pieces { get; set; }
 
     public CheeseBatch CheeseBatch { get; set; } = null!;
     public Product Product { get; set; } = null!;
@@ -102,7 +105,6 @@ public sealed class CheesePurchase : AuditableEntity
     public int SupplierId { get; set; }
     public int ProductId { get; set; }
     public DateOnly PurchaseDate { get; set; }
-    public DateOnly ExpiresOn { get; set; }
     public decimal Quantity { get; set; }
     public decimal UnitCost { get; set; }
     public string? Notes { get; set; }
@@ -140,9 +142,11 @@ public sealed class CheeseStock
     public string ProductName { get; set; } = string.Empty;
     public string SaleUnit { get; set; } = string.Empty;
     public DateOnly EntryDate { get; set; }
-    public DateOnly ExpiresOn { get; set; }
     public decimal QuantityIn { get; set; }
     public decimal Adjusted { get; set; }
     public decimal Sold { get; set; }
     public decimal Available { get; set; }
+    /// <summary>Piezas de canasta que salieron de la tanda y piezas vendidas (solo queso por kilo).</summary>
+    public short? PiecesIn { get; set; }
+    public long PiecesSold { get; set; }
 }

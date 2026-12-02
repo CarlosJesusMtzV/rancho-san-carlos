@@ -8,7 +8,8 @@ public sealed record SalesCatalog(IReadOnlyList<SalesProduct> Products, IReadOnl
 
 public sealed record CustomerItem(int Id, string Name, int CustomerTypeId, string CustomerTypeName, string? Rfc, string? Phone, string? Email, string? Address);
 
-public sealed record AvailableCheese(string Source, int SourceId, string Code, int ProductId, string ProductName, string SaleUnit, decimal Available, DateOnly ExpiresOn, decimal? UnitPrice);
+/// <summary>Queso en existencia para vender; EntryDate es el día de la tanda o de la compra (se vende primero lo más viejo).</summary>
+public sealed record AvailableCheese(string Source, int SourceId, string Code, int ProductId, string ProductName, string SaleUnit, decimal Available, DateOnly EntryDate, decimal? UnitPrice);
 
 public sealed record AvailableAnimal(int AnimalId, string VisualTag, int ProductId, string ProductName, string Sex, int? AgeMonths, decimal? LastWeightKg, DateOnly? MeatAllowedFrom);
 

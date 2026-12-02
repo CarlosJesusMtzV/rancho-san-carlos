@@ -48,7 +48,8 @@ public sealed record BatchOutput(
     string SaleUnit,
     decimal Quantity,
     decimal Consumed,
-    decimal Available);
+    decimal Available,
+    short? Pieces = null);
 
 public sealed record CheeseBatchItem(
     int Id,
@@ -57,7 +58,6 @@ public sealed record CheeseBatchItem(
     decimal OwnLiters,
     decimal PurchasedLiters,
     DateOnly MadeOn,
-    DateOnly ExpiresOn,
     decimal LitersUsed,
     string? Notes,
     IReadOnlyList<BatchOutput> Outputs);
@@ -71,7 +71,6 @@ public sealed record CheesePurchaseItem(
     string Sku,
     string ProductName,
     DateOnly PurchaseDate,
-    DateOnly ExpiresOn,
     decimal Quantity,
     decimal Consumed,
     decimal Available,
@@ -89,16 +88,16 @@ public sealed record StockItem(
     string ProductName,
     string SaleUnit,
     DateOnly EntryDate,
-    DateOnly ExpiresOn,
-    int DaysToExpire,
     decimal QuantityIn,
     decimal Adjusted,
     decimal Sold,
-    decimal Available);
+    decimal Available,
+    int? PiecesIn = null,
+    int? PiecesLeft = null);
 
 public sealed record ProductStock(int ProductId, string Sku, string ProductName, string SaleUnit, decimal Available);
 
-public sealed record CheeseSummary(IReadOnlyList<ProductStock> Products, int ExpiringSoon, int Expired, CheeseBatchItem? LastBatch);
+public sealed record CheeseSummary(IReadOnlyList<ProductStock> Products, CheeseBatchItem? LastBatch);
 
 public sealed record StockAdjustmentItem(
     int Id,
@@ -114,13 +113,13 @@ public sealed record StockAdjustmentItem(
 
 public sealed record CreateSupplierRequest(string? Name, string? Phone);
 
-public sealed record BatchOutputRequest(int? ProductId, decimal? Quantity);
+/// <summary>Lo que salió: canasta en kg con sus piezas; panela en piezas (de 1 kg).</summary>
+public sealed record BatchOutputRequest(int? ProductId, decimal? Quantity, short? Pieces = null);
 
 /// <summary>Nueva tanda. Milk lista sus leches; MilkLotId y LitersUsed quedan por compatibilidad (una sola ordeña).</summary>
 public sealed record CreateBatchRequest(
     int? MilkLotId,
     DateOnly? MadeOn,
-    DateOnly? ExpiresOn,
     decimal? LitersUsed,
     IReadOnlyList<BatchOutputRequest>? Outputs,
     string? Notes,
@@ -128,7 +127,6 @@ public sealed record CreateBatchRequest(
 
 public sealed record UpdateBatchRequest(
     DateOnly? MadeOn,
-    DateOnly? ExpiresOn,
     decimal? LitersUsed,
     IReadOnlyList<BatchOutputRequest>? Outputs,
     string? Notes,
@@ -138,7 +136,6 @@ public sealed record SavePurchaseRequest(
     int? SupplierId,
     int? ProductId,
     DateOnly? PurchaseDate,
-    DateOnly? ExpiresOn,
     decimal? Quantity,
     decimal? UnitCost,
     string? Notes);

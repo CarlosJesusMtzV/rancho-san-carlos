@@ -8,6 +8,7 @@ export interface MilkingGoat {
   /** Por qué no se puede ordeñar: retiro, calostro o sin parto registrado. */
   blockReason?: string | null
   name?: string | null
+  breedName?: string | null
 }
 
 export interface MilkDaySummary {

@@ -38,13 +38,15 @@ const breedOptions = computed(() => [
 ])
 const femaleLabel = computed(() => {
   const first = births.value?.[0]
-  return femaleId.value && first ? (first.damName ? `${first.damTag} · ${first.damName}` : first.damTag) : ''
+  return femaleId.value && first ? (first.damName ? `${first.damTag} - ${first.damName}` : first.damTag) : ''
 })
 const filtered = computed(() => !!(femaleId.value || search.value.trim() || species.value || breedId.value || from.value || to.value))
 
 const birthColumns = [
   { key: 'birthDate' as const, label: 'Parto' },
-  { key: 'damTag' as const, label: 'Madre' },
+  { key: 'damTag' as const, label: 'Madre (arete - nombre)' },
+  { key: 'speciesId' as const, label: 'Especie' },
+  { key: 'damBreedName' as const, label: 'Raza' },
   { key: 'sireTag' as const, label: 'Padre' },
   { key: 'offspring' as const, label: 'Crías vivas' },
   { key: 'stillbornCount' as const, label: 'Muertas' },
@@ -138,12 +140,12 @@ onMounted(async () => {
         <UiTable v-else label="Partos" :columns="birthColumns" :rows="births">
           <template #cell-birthDate="{ row }">{{ formatDate(row.birthDate) }}</template>
           <template #cell-damTag="{ row }">
-            <RouterLink class="panel-link" :to="`/panel/hato/${row.damId}`">{{ row.damTag }}</RouterLink>
-            <span v-if="row.damName"> {{ row.damName }}</span>
-            <span v-if="row.damBreedName" class="panel-muted"> · {{ row.damBreedName }}</span>
+            <RouterLink class="panel-link" :to="`/panel/hato/${row.damId}`">{{ row.damTag }}</RouterLink><template v-if="row.damName"> - {{ row.damName }}</template>
           </template>
+          <template #cell-speciesId="{ row }">{{ row.speciesId === 1 ? 'Vaca' : 'Chiva' }}</template>
+          <template #cell-damBreedName="{ row }">{{ row.damBreedName ?? '—' }}</template>
           <template #cell-sireTag="{ row }">
-            <RouterLink v-if="row.sireId" class="panel-link" :to="`/panel/hato/${row.sireId}`">{{ row.sireName ?? row.sireTag }}</RouterLink>
+            <RouterLink v-if="row.sireId" class="panel-link" :to="`/panel/hato/${row.sireId}`">{{ row.sireTag }}{{ row.sireName ? ` - ${row.sireName}` : '' }}</RouterLink>
             <span v-else class="panel-muted">Desconocido</span>
           </template>
           <template #cell-offspring="{ row }">

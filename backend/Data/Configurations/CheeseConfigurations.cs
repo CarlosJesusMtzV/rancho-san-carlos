@@ -19,6 +19,7 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
     {
         builder.ToTable("products");
         builder.Property(product => product.UnitPrice).HasPrecision(10, 2);
+        builder.Property(product => product.PieceWeightKg).HasPrecision(6, 3);
         builder.HasOne(product => product.ProductType).WithMany().HasForeignKey(product => product.ProductTypeId);
         builder.HasQueryFilter(product => product.DeletedAt == null);
     }

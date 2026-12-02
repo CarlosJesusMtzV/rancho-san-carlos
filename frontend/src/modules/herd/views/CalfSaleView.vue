@@ -41,7 +41,7 @@ onMounted(load)
   <UiBasePage
     fluid
     title="Becerros para venta"
-    description="Bovinos activos menores de 18 meses sin vender. La meta es una edad promedio de 8 meses o un peso aproximado de 150 kg."
+    description="Becerros machos activos menores de 18 meses sin vender; las becerras se quedan en el hato. La meta es una edad promedio de 8 meses o un peso aproximado de 150 kg."
   >
     <template #actions>
       <div class="panel-toolbar">

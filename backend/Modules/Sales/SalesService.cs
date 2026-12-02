@@ -80,23 +80,23 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
         // Cada quien ve solo lo que su rol le permite vender.
         var canCheese = currentUser.Has(Permissions.SalesCheese);
         var canLivestock = currentUser.Has(Permissions.SalesLivestock);
-        var stock = canCheese ? await db.CheeseStock.AsNoTracking().Where(item => item.ExpiresOn >= day).ToListAsync(cancellationToken) : [];
+        var stock = canCheese ? await db.CheeseStock.AsNoTracking().ToListAsync(cancellationToken) : [];
         var prices = await db.Products.AsNoTracking().ToDictionaryAsync(product => product.Id, product => product.UnitPrice, cancellationToken);
         var cheese = stock
             .Select(item => new { item, available = item.Available + held.GetValueOrDefault((item.Source, item.SourceId)) })
             .Where(entry => entry.available > 0)
-            .OrderBy(entry => entry.item.ExpiresOn).ThenBy(entry => entry.item.Code)
+            .OrderBy(entry => entry.item.EntryDate).ThenBy(entry => entry.item.Code)
             .Select(entry => new AvailableCheese(entry.item.Source, entry.item.SourceId, entry.item.Code, entry.item.ProductId, entry.item.ProductName,
-                entry.item.SaleUnit, entry.available, entry.item.ExpiresOn, prices.GetValueOrDefault(entry.item.ProductId)))
+                entry.item.SaleUnit, entry.available, entry.item.EntryDate, prices.GetValueOrDefault(entry.item.ProductId)))
             .ToList();
 
         var products = await db.Products.AsNoTracking().Where(product => product.Sku == SkuCalf || product.Sku == SkuKid || product.Sku == SkuCarcass)
             .ToDictionaryAsync(product => product.Sku, cancellationToken);
         var reservedAnimals = await ReservedAsync(item => item.AnimalId, orderId, cancellationToken);
         var animals = await db.Animals.AsNoTracking()
-            // Las cabras hembra no se venden en pie: los cabritos para venta son solo machos.
+            // Las hembras no se venden en pie: becerros y cabritos para venta son solo machos.
             .Where(animal => canLivestock && animal.LifecycleStatus == AnimalLifecycle.Active && !reservedAnimals.Contains(animal.Id)
-                && !(animal.SpeciesId == Species.GoatId && animal.Sex == "F"))
+                && animal.Sex != "F")
             .Select(animal => new
             {
                 animal.Id,
@@ -268,7 +268,7 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
             throw ApiException.Unprocessable($"La entrega va del {Day(order.OrderDate)} a hoy.");
         }
 
-        // Lo apartado pudo caducar o entrar en retiro después del encargo.
+        // Lo apartado pudo entrar en retiro después del encargo.
         await EnsureDeliverableAsync(order, deliveredOn, cancellationToken);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -528,11 +528,6 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
 
                     var stock = await db.CheeseStock.AsNoTracking().FirstOrDefaultAsync(item => item.Source == source && item.SourceId == sourceId, cancellationToken)
                         ?? throw ApiException.NotFound("No se encontró ese queso en existencia.");
-                    if (stock.ExpiresOn < date)
-                    {
-                        throw ApiException.Unprocessable($"{stock.ProductName} ({stock.Code}) caducó el {Day(stock.ExpiresOn)}; regístralo como merma en Quesería.");
-                    }
-
                     var quantity = line.Quantity ?? throw ApiException.BadRequest($"Indica la cantidad de {stock.ProductName}.");
                     if (quantity <= 0 || quantity > MaxCheeseQuantity || decimal.Round(quantity, 3) != quantity)
                     {
@@ -590,9 +585,10 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
                         throw ApiException.Conflict($"{animal.VisualTag} ya está apartado en otro pedido.");
                     }
 
-                    if (animal.SpeciesId == Species.GoatId && animal.Sex == "F")
+                    if (animal.Sex == "F")
                     {
-                        throw ApiException.Unprocessable($"{animal.VisualTag} es hembra: solo se venden cabritos machos; las hembras se quedan en el hato.");
+                        var young = animal.SpeciesId == Species.GoatId ? "cabritos" : "becerros";
+                        throw ApiException.Unprocessable($"{animal.VisualTag} es hembra: solo se venden {young} machos; las hembras se quedan en el hato.");
                     }
 
                     var allowed = (await MeatWithdrawalsAsync([animal.Id], date, cancellationToken)).GetValueOrDefault(animal.Id);
@@ -686,18 +682,6 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
 
     private async Task EnsureDeliverableAsync(Order order, DateOnly deliveredOn, CancellationToken cancellationToken)
     {
-        var outputIds = order.Items.Where(item => item.CheeseBatchOutputId is not null).Select(item => item.CheeseBatchOutputId!.Value).ToList();
-        var purchaseIds = order.Items.Where(item => item.CheesePurchaseId is not null).Select(item => item.CheesePurchaseId!.Value).ToList();
-        var expired = await db.CheeseStock.AsNoTracking()
-            .Where(stock => stock.ExpiresOn < deliveredOn
-                && ((stock.Source == CheeseStock.FromBatch && outputIds.Contains(stock.SourceId)) || (stock.Source == CheeseStock.FromPurchase && purchaseIds.Contains(stock.SourceId))))
-            .Select(stock => new { stock.ProductName, stock.Code, stock.ExpiresOn })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (expired is not null)
-        {
-            throw ApiException.Unprocessable($"{expired.ProductName} ({expired.Code}) caducó el {Day(expired.ExpiresOn)}; cambia el queso del encargo antes de entregarlo.");
-        }
-
         var animalIds = order.Items.Where(item => item.AnimalId is not null).Select(item => item.AnimalId!.Value).ToList();
         var withdrawals = await MeatWithdrawalsAsync(animalIds, deliveredOn, cancellationToken);
         if (withdrawals.Count > 0)

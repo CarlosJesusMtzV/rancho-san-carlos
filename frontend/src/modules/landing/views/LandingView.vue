@@ -100,11 +100,11 @@ const year = new Date().getFullYear()
       </section>
 
       <section id="oficio" class="lp-section lp-spotlight lp-pattern-basket">
-        <div class="lp-spotlight-grid">
+        <div class="lp-spotlight-grid lp-spotlight-grid--single">
           <div>
             <p class="lp-eyebrow lp-eyebrow--ocre">Tradición sincera · La Cremería San Carlos</p>
             <h2>El arte del molde y la paila</h2>
-            <p class="lp-accent-text lp-accent-text--terracota">«Moldeado a mano cada mañana con leche de nuestro propio hato»</p>
+            <p class="lp-accent-text lp-accent-text--terracota">«Moldeado a mano con leche de cabra fresca»</p>
             <p>
               Respetamos los tiempos naturales de la leche de cabra recién ordeñada. De ese proceso sale nuestro
               queso fresco, que toma dos formas según el molde: el queso canasta y el panela.
@@ -121,28 +121,6 @@ const year = new Date().getFullYear()
             </div>
           </div>
 
-          <figure class="lp-label">
-            <svg viewBox="0 0 360 360" role="img" aria-label="Etiqueta circular del queso canasta de cabra, rueda de 4.5 kilogramos">
-              <circle cx="180" cy="180" r="168" fill="#F7F4EC" stroke="#D19A36" stroke-width="2" />
-              <circle cx="180" cy="180" r="156" fill="none" stroke="#1A1918" stroke-opacity="0.12" stroke-width="8" stroke-dasharray="10 6" />
-              <circle cx="180" cy="180" r="140" fill="none" stroke="#1A1918" stroke-opacity="0.12" stroke-width="8" stroke-dasharray="8 8" />
-              <circle cx="180" cy="180" r="124" fill="none" stroke="#1A1918" stroke-opacity="0.12" stroke-width="6" stroke-dasharray="12 5" />
-              <circle cx="180" cy="180" r="102" fill="#F7F4EC" stroke="#1A1918" stroke-width="2.5" />
-              <circle cx="180" cy="180" r="95" fill="none" stroke="#D19A36" stroke-width="1.5" stroke-dasharray="4 3" />
-              <text x="180" y="114" text-anchor="middle" textLength="126" lengthAdjust="spacingAndGlyphs" font-family="Cinzel, Georgia, serif" font-size="9" font-weight="700" fill="#1A1918">LA CREMERÍA SAN CARLOS</text>
-              <text x="180" y="138" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="22" font-weight="700" fill="#1A1918">SC</text>
-              <text x="180" y="152" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="7.5" font-weight="600" fill="#5E6B3E" letter-spacing="1.2">CASTAÑOS · COAHUILA</text>
-              <rect x="82" y="162" width="196" height="28" rx="2" fill="#D19A36" />
-              <text x="180" y="180" text-anchor="middle" textLength="180" lengthAdjust="spacingAndGlyphs" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" font-weight="700" fill="#1A1918">QUESO CANASTA · 100% LECHE DE CABRA</text>
-              <rect x="112" y="198" width="136" height="42" fill="#FFFFFF" stroke="#1A1918" stroke-width="1" />
-              <text x="118" y="214" textLength="66" lengthAdjust="spacingAndGlyphs" font-family="Plus Jakarta Sans, sans-serif" font-size="7" font-weight="700" fill="#1A1918">PESO NETO: 4.50 kg</text>
-              <text x="242" y="214" text-anchor="end" textLength="48" lengthAdjust="spacingAndGlyphs" font-family="Plus Jakarta Sans, sans-serif" font-size="7" font-weight="700" fill="#B05A3E">LOTE: QC-104</text>
-              <text x="118" y="230" textLength="58" lengthAdjust="spacingAndGlyphs" font-family="Plus Jakarta Sans, sans-serif" font-size="7" fill="#444B50">ELAB: 14/10/2026</text>
-              <text x="242" y="230" text-anchor="end" textLength="56" lengthAdjust="spacingAndGlyphs" font-family="Plus Jakarta Sans, sans-serif" font-size="7" fill="#444B50">CAD: 14/11/2026</text>
-              <text x="180" y="256" text-anchor="middle" textLength="112" lengthAdjust="spacingAndGlyphs" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-size="9" fill="#1A1918">Conservar de 2 °C a 6 °C</text>
-            </svg>
-            <figcaption>Etiqueta de ejemplo. Deja a la vista la corteza grabada por la canasta.</figcaption>
-          </figure>
         </div>
       </section>
 

@@ -7,7 +7,7 @@ using TecNM.Api.Data;
 
 namespace TecNM.Api.Modules.AnimalHealth;
 
-public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentUser)
+public sealed partial class AnimalHealthService(TecNMDbContext db, ICurrentUser currentUser)
 {
     private const int MaxAnimalsPerRecord = 500;
     private const int MaxTreatments = 10;
@@ -32,7 +32,7 @@ public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentU
             .Select(ToMedicationItem)
             .ToListAsync(cancellationToken);
 
-        return new HealthCatalog(types, medications);
+        return new HealthCatalog(types, await WithStockAsync(medications, cancellationToken));
     }
 
     public async Task<MedicationItem> CreateMedicationAsync(MedicationInput input, CancellationToken cancellationToken)
@@ -87,6 +87,13 @@ public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentU
         supply.ActiveIngredient = ingredient;
         supply.DefaultMilkWithdrawalDays = milkDays;
         supply.DefaultMeatWithdrawalDays = meatDays;
+        var package = TextInput.Clean(input.PackageDescription);
+        if (package?.Length > 60)
+        {
+            throw ApiException.BadRequest("El envase admite hasta 60 caracteres.");
+        }
+
+        supply.PackageDescription = package;
     }
 
     private IQueryable<Supply> MedicationsQuery() =>
@@ -100,10 +107,13 @@ public sealed class AnimalHealthService(TecNMDbContext db, ICurrentUser currentU
             supply.CommercialName,
             supply.ActiveIngredient,
             supply.DefaultMilkWithdrawalDays,
-            supply.DefaultMeatWithdrawalDays);
+            supply.DefaultMeatWithdrawalDays,
+            supply.PackageDescription,
+            0,
+            0);
 
     private async Task<MedicationItem> GetMedicationAsync(int id, CancellationToken cancellationToken) =>
-        await MedicationsQuery().Where(supply => supply.Id == id).Select(ToMedicationItem).FirstAsync(cancellationToken);
+        (await WithStockAsync([await MedicationsQuery().Where(supply => supply.Id == id).Select(ToMedicationItem).FirstAsync(cancellationToken)], cancellationToken))[0];
 
     // ------------------------------------------------------------------ Visitas del veterinario
 

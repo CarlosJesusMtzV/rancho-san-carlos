@@ -21,7 +21,7 @@ Página pública en `/`, fuera de `MainLayout`: tiene encabezado y pie propios. 
 - El pedido no se envía: «Copiar resumen» deja el texto en el portapapeles. La pantalla lo dice explícitamente.
 - La trazabilidad se anuncia como demostración mientras no exista la API.
 - Fotos propias del rancho (2026-12-01), recortadas a 3:2, con color y nitidez ajustados y la letra chica de la etiqueta (RFC, domicilio, teléfono) difuminada, en `frontend/public/img/`: `queso-canasta.jpg`, `queso-panela.jpg`, `queso-asadero.jpg`, `cabritos.jpg`, `becerros.jpg` y `hero.jpg` (opcional). Si falta una foto de producto se muestra el emblema «SC»; sin `hero.jpg` queda el patrón de semidesierto. No se enlazan imágenes de terceros.
-- Clases CSS con prefijo `lp-` en `styles/landing.css`; colores y fuentes desde los tokens `--color-*`, `--brand-*` y `--font-*`. Las piezas impresas (sello y etiqueta) usan colores fijos.
+- Clases CSS con prefijo `lp-` en `styles/landing.css`; colores y fuentes desde los tokens `--color-*`, `--brand-*` y `--font-*`. El sello impreso usa colores fijos. La etiqueta de ejemplo del queso se quitó el 2026-12-01.
 - Textos públicos sin referencias internas al manual de marca (bloques, secciones, códigos hexadecimales, porcentajes de escala).
 
 ## Correcciones respecto al `index.html` original

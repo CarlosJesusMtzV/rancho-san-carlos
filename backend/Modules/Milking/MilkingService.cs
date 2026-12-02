@@ -24,6 +24,7 @@ public sealed class MilkingService(TecNMDbContext db)
                 animal.VisualTag,
                 animal.ProductionStage,
                 animal.Name,
+                BreedName = animal.Breed.Name,
                 LotCode = animal.Lot != null ? animal.Lot.Description ?? animal.Lot.Code : null,
             })
             .ToListAsync(cancellationToken);
@@ -34,7 +35,7 @@ public sealed class MilkingService(TecNMDbContext db)
         return goats.Select(goat =>
             {
                 var (allowedFrom, reason) = Block(goat.Id, day, withdrawals, births);
-                return new MilkingGoat(goat.Id, goat.VisualTag, goat.ProductionStage, goat.LotCode, reason is null, allowedFrom, reason, goat.Name);
+                return new MilkingGoat(goat.Id, goat.VisualTag, goat.ProductionStage, goat.LotCode, reason is null, allowedFrom, reason, goat.Name, goat.BreedName);
             })
             .ToList();
     }

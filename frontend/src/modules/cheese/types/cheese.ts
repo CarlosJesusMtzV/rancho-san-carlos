@@ -78,6 +78,8 @@ export interface BatchOutput {
   quantity: number
   consumed: number
   available: number
+  /** Piezas de canasta de la tanda (la panela ya va en piezas). */
+  pieces: number | null
 }
 
 export interface CheeseBatch {
@@ -87,7 +89,6 @@ export interface CheeseBatch {
   ownLiters: number
   purchasedLiters: number
   madeOn: string
-  expiresOn: string
   litersUsed: number
   notes: string | null
   outputs: BatchOutput[]
@@ -102,7 +103,6 @@ export interface CheesePurchase {
   sku: string
   productName: string
   purchaseDate: string
-  expiresOn: string
   quantity: number
   consumed: number
   available: number
@@ -121,18 +121,17 @@ export interface StockItem {
   productName: string
   saleUnit: SaleUnit
   entryDate: string
-  expiresOn: string
-  daysToExpire: number
   quantityIn: number
   adjusted: number
   sold: number
   available: number
+  /** Piezas de canasta que salieron y las que quedan (aprox.: las vendidas se cuentan al pesar). */
+  piecesIn: number | null
+  piecesLeft: number | null
 }
 
 export interface CheeseSummary {
   products: { productId: number; sku: string; productName: string; saleUnit: SaleUnit; available: number }[]
-  expiringSoon: number
-  expired: number
   lastBatch: CheeseBatch | null
 }
 
@@ -151,9 +150,8 @@ export interface StockAdjustment {
 
 export interface BatchInput {
   madeOn: string
-  expiresOn: string
   milk: { milkLotId?: number; milkPurchaseId?: number; liters: number }[]
-  outputs: { productId: number; quantity: number }[]
+  outputs: { productId: number; quantity: number; pieces?: number | null }[]
   notes: string | null
 }
 
@@ -161,7 +159,6 @@ export interface PurchaseInput {
   supplierId: number
   productId: number
   purchaseDate: string
-  expiresOn: string
   quantity: number
   unitCost: number
   notes: string | null

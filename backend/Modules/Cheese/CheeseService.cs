@@ -11,10 +11,6 @@ public sealed partial class CheeseService(TecNMDbContext db)
 {
     private const int DefaultRangeDays = 90;
     private const int MilkLotWindowDays = 30;
-    private const int BatchShelfLifeDays = 7;
-    private const int BatchMaxShelfLifeDays = 11;
-    private const int PurchaseShelfLifeDays = 15;
-    private const int ExpiringSoonDays = 2;
     private const decimal MaxQuantity = 10_000m;
     private const decimal MaxUnitCost = 100_000m;
 
@@ -83,18 +79,17 @@ public sealed partial class CheeseService(TecNMDbContext db)
         var milk = await ResolveMilkAsync(request.Milk, request.MilkLotId, request.LitersUsed, request.MadeOn, null, cancellationToken);
         var madeOn = request.MadeOn ?? milk.Max(source => source.Date);
         ValidateMilkDates(milk, madeOn);
-        var expiresOn = ValidateBatchDates(madeOn, request.ExpiresOn);
+        ValidateMadeOn(madeOn);
         var outputs = await ValidateOutputsAsync(request.Outputs, cancellationToken);
 
         var batch = new CheeseBatch
         {
             Code = await NextCodeAsync("QF", madeOn, true, cancellationToken),
             MadeOn = madeOn,
-            ExpiresOn = expiresOn,
             LitersUsed = milk.Sum(source => source.Liters),
             Notes = CleanNotes(request.Notes),
             Milk = milk.Select(source => new CheeseBatchMilk { MilkLotId = source.MilkLotId, MilkPurchaseId = source.MilkPurchaseId, Liters = source.Liters }).ToList(),
-            Outputs = outputs.Select(output => new CheeseBatchOutput { ProductId = output.ProductId, Quantity = output.Quantity }).ToList(),
+            Outputs = outputs.Select(output => new CheeseBatchOutput { ProductId = output.ProductId, Quantity = output.Quantity, Pieces = output.Pieces }).ToList(),
         };
         db.CheeseBatches.Add(batch);
         await db.SaveChangesAsync(cancellationToken);
@@ -115,7 +110,6 @@ public sealed partial class CheeseService(TecNMDbContext db)
             throw ApiException.Unprocessable("La fecha de elaboración no se cambia; elimina la tanda y regístrala de nuevo.");
         }
 
-        var expiresOn = ValidateBatchDates(madeOn, request.ExpiresOn ?? throw ApiException.BadRequest("Indica la caducidad."));
         List<MilkSource>? milk = null;
         if (request.Milk is not null)
         {
@@ -164,19 +158,19 @@ public sealed partial class CheeseService(TecNMDbContext db)
                 }
 
                 current.Quantity = outputs[index].Quantity;
+                current.Pieces = outputs[index].Pieces;
             }
         }
 
         var currentProducts = batch.Outputs.Select(output => output.ProductId).ToHashSet();
         batch.Outputs.AddRange(outputs
             .Where(output => !currentProducts.Contains(output.ProductId))
-            .Select(output => new CheeseBatchOutput { ProductId = output.ProductId, Quantity = output.Quantity }));
+            .Select(output => new CheeseBatchOutput { ProductId = output.ProductId, Quantity = output.Quantity, Pieces = output.Pieces }));
         if (milk is not null)
         {
             ReplaceMilk(batch, milk, now);
         }
 
-        batch.ExpiresOn = expiresOn;
         batch.Notes = CleanNotes(request.Notes);
         await db.SaveChangesAsync(cancellationToken);
         return await GetBatchAsync(batch.Id, cancellationToken);
@@ -248,7 +242,6 @@ public sealed partial class CheeseService(TecNMDbContext db)
             SupplierId = fields.SupplierId,
             ProductId = fields.ProductId,
             PurchaseDate = fields.PurchaseDate,
-            ExpiresOn = fields.ExpiresOn,
             Quantity = fields.Quantity,
             UnitCost = fields.UnitCost,
             Notes = fields.Notes,
@@ -273,7 +266,6 @@ public sealed partial class CheeseService(TecNMDbContext db)
 
         purchase.SupplierId = fields.SupplierId;
         purchase.PurchaseDate = fields.PurchaseDate;
-        purchase.ExpiresOn = fields.ExpiresOn;
         purchase.Quantity = fields.Quantity;
         purchase.UnitCost = fields.UnitCost;
         purchase.Notes = fields.Notes;
@@ -309,7 +301,7 @@ public sealed partial class CheeseService(TecNMDbContext db)
         var since = RanchClock.Today.AddDays(-DefaultRangeDays);
         var query = db.CheeseStock.AsNoTracking();
         query = all ? query.Where(stock => stock.Available > 0 || stock.EntryDate >= since) : query.Where(stock => stock.Available > 0);
-        var rows = await query.OrderBy(stock => stock.ExpiresOn).ThenBy(stock => stock.Code).ThenBy(stock => stock.Sku)
+        var rows = await query.OrderBy(stock => stock.EntryDate).ThenBy(stock => stock.Code).ThenBy(stock => stock.Sku)
             .ToListAsync(cancellationToken);
         return rows.Select(ToStockItem).ToList();
     }
@@ -318,7 +310,6 @@ public sealed partial class CheeseService(TecNMDbContext db)
     {
         var products = await CheeseProducts().ToListAsync(cancellationToken);
         var stock = await db.CheeseStock.AsNoTracking().Where(item => item.Available > 0).ToListAsync(cancellationToken);
-        var today = RanchClock.Today;
         var totals = products
             .OrderBy(product => product.Kind == ProductType.ResaleCheese).ThenBy(product => product.Item.Sku)
             .Select(product => new ProductStock(
@@ -328,14 +319,13 @@ public sealed partial class CheeseService(TecNMDbContext db)
                 product.Item.SaleUnit,
                 stock.Where(item => item.ProductId == product.Item.Id).Sum(item => item.Available)))
             .ToList();
-        var days = stock.Select(item => item.ExpiresOn.DayNumber - today.DayNumber).ToList();
 
         var lastId = await db.CheeseBatches.AsNoTracking()
             .OrderByDescending(batch => batch.MadeOn).ThenByDescending(batch => batch.Id)
             .Select(batch => (int?)batch.Id)
             .FirstOrDefaultAsync(cancellationToken);
         var lastBatch = lastId is null ? null : await GetBatchAsync(lastId.Value, cancellationToken);
-        return new CheeseSummary(totals, days.Count(day => day is >= 0 and <= ExpiringSoonDays), days.Count(day => day < 0), lastBatch);
+        return new CheeseSummary(totals, lastBatch);
     }
 
     public async Task<IReadOnlyList<StockAdjustmentItem>> ListAdjustmentsAsync(DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
@@ -409,23 +399,15 @@ public sealed partial class CheeseService(TecNMDbContext db)
 
     // ------------------------------------------------------------------ Validación
 
-    private static DateOnly ValidateBatchDates(DateOnly madeOn, DateOnly? expiresOn)
+    private static void ValidateMadeOn(DateOnly madeOn)
     {
         if (madeOn > RanchClock.Today)
         {
             throw ApiException.Unprocessable("La fecha de elaboración no puede ser futura.");
         }
-
-        var expires = expiresOn ?? madeOn.AddDays(BatchShelfLifeDays);
-        if (expires <= madeOn || expires > madeOn.AddDays(BatchMaxShelfLifeDays))
-        {
-            throw ApiException.Unprocessable($"La caducidad va del día siguiente a la elaboración hasta {BatchMaxShelfLifeDays} días después ({Day(madeOn.AddDays(BatchMaxShelfLifeDays))}).");
-        }
-
-        return expires;
     }
 
-    private async Task<List<(int ProductId, decimal Quantity)>> ValidateOutputsAsync(IReadOnlyList<BatchOutputRequest>? outputs, CancellationToken cancellationToken)
+    private async Task<List<(int ProductId, decimal Quantity, short? Pieces)>> ValidateOutputsAsync(IReadOnlyList<BatchOutputRequest>? outputs, CancellationToken cancellationToken)
     {
         var items = (outputs ?? []).Where(output => output.ProductId is not null || output.Quantity is not null).ToList();
         if (items.Count == 0)
@@ -448,7 +430,7 @@ public sealed partial class CheeseService(TecNMDbContext db)
             .Where(product => ids.Contains(product.Id))
             .Select(product => new { product.Id, product.Name, product.SaleUnit, product.ProductType.Kind })
             .ToListAsync(cancellationToken);
-        var result = new List<(int, decimal)>();
+        var result = new List<(int, decimal, short?)>();
         foreach (var output in items)
         {
             var product = products.FirstOrDefault(item => item.Id == output.ProductId)
@@ -458,13 +440,21 @@ public sealed partial class CheeseService(TecNMDbContext db)
                 throw ApiException.Unprocessable($"Una tanda solo produce queso propio; {product.Name} no lo es.");
             }
 
-            result.Add((product.Id, ValidateQuantity(output.Quantity, product.SaleUnit, product.Name, $"Indica cuánto salió de {product.Name}.")));
+            var quantity = ValidateQuantity(output.Quantity, product.SaleUnit, product.Name, $"Indica cuánto salió de {product.Name}.");
+            if (output.Pieces is { } pieces && (product.SaleUnit != Product.UnitKg || pieces is < 1 or > 1000))
+            {
+                throw ApiException.Unprocessable(product.SaleUnit != Product.UnitKg
+                    ? $"{product.Name} ya se cuenta en piezas."
+                    : $"Las piezas de {product.Name} van de 1 a 1,000.");
+            }
+
+            result.Add((product.Id, quantity, output.Pieces));
         }
 
         return result;
     }
 
-    private sealed record PurchaseFields(int SupplierId, int ProductId, DateOnly PurchaseDate, DateOnly ExpiresOn, decimal Quantity, decimal UnitCost, string? Notes);
+    private sealed record PurchaseFields(int SupplierId, int ProductId, DateOnly PurchaseDate, decimal Quantity, decimal UnitCost, string? Notes);
 
     private async Task<PurchaseFields> ValidatePurchaseAsync(SavePurchaseRequest request, CheesePurchase? current, CancellationToken cancellationToken)
     {
@@ -498,12 +488,6 @@ public sealed partial class CheeseService(TecNMDbContext db)
             throw ApiException.Unprocessable("La fecha de compra no puede ser futura.");
         }
 
-        var expires = request.ExpiresOn ?? date.AddDays(PurchaseShelfLifeDays);
-        if (expires <= date)
-        {
-            throw ApiException.Unprocessable("La caducidad debe ser posterior a la fecha de compra.");
-        }
-
         var quantity = ValidateQuantity(request.Quantity, product.SaleUnit, product.Name, "Indica cuántas piezas se compraron.");
         var cost = request.UnitCost ?? throw ApiException.BadRequest("Indica el costo por pieza.");
         if (cost < 0 || cost > MaxUnitCost || !TextInput.HasTwoDecimalsAtMost(cost))
@@ -511,7 +495,7 @@ public sealed partial class CheeseService(TecNMDbContext db)
             throw ApiException.Unprocessable("El costo por pieza va de $0 a $100,000 con dos decimales como máximo.");
         }
 
-        return new PurchaseFields(supplierId, productId, date, expires, quantity, cost, CleanNotes(request.Notes));
+        return new PurchaseFields(supplierId, productId, date, quantity, cost, CleanNotes(request.Notes));
     }
 
     private static decimal ValidateQuantity(decimal? value, string saleUnit, string productName, string missing)
@@ -587,7 +571,6 @@ public sealed partial class CheeseService(TecNMDbContext db)
                 batch.Milk.Where(milk => milk.MilkLotId is not null).Sum(milk => milk.Liters),
                 batch.Milk.Where(milk => milk.MilkPurchaseId is not null).Sum(milk => milk.Liters),
                 batch.MadeOn,
-                batch.ExpiresOn,
                 batch.LitersUsed,
                 batch.Notes,
                 batch.Outputs
@@ -595,7 +578,7 @@ public sealed partial class CheeseService(TecNMDbContext db)
                     .Select(output =>
                     {
                         var used = consumed.GetValueOrDefault(output.Id);
-                        return new BatchOutput(output.Id, output.ProductId, output.Product.Sku, output.Product.Name, output.Product.SaleUnit, output.Quantity, used, output.Quantity - used);
+                        return new BatchOutput(output.Id, output.ProductId, output.Product.Sku, output.Product.Name, output.Product.SaleUnit, output.Quantity, used, output.Quantity - used, output.Pieces);
                     })
                     .ToList()))
             .ToList();
@@ -616,7 +599,6 @@ public sealed partial class CheeseService(TecNMDbContext db)
                     purchase.Product.Sku,
                     purchase.Product.Name,
                     purchase.PurchaseDate,
-                    purchase.ExpiresOn,
                     purchase.Quantity,
                     used,
                     purchase.Quantity - used,
@@ -666,12 +648,12 @@ public sealed partial class CheeseService(TecNMDbContext db)
         stock.ProductName,
         stock.SaleUnit,
         stock.EntryDate,
-        stock.ExpiresOn,
-        stock.ExpiresOn.DayNumber - RanchClock.Today.DayNumber,
         stock.QuantityIn,
         stock.Adjusted,
         stock.Sold,
-        stock.Available);
+        stock.Available,
+        stock.PiecesIn,
+        stock.PiecesIn is { } pieces ? Math.Max(0, pieces - (int)stock.PiecesSold) : null);
 
     private static (DateOnly Start, DateOnly End) Range(DateOnly? from, DateOnly? to)
     {

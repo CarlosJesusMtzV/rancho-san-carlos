@@ -22,8 +22,42 @@ public sealed class Supply : AuditableEntity
     public string? ActiveIngredient { get; set; }
     public short DefaultMilkWithdrawalDays { get; set; }
     public short DefaultMeatWithdrawalDays { get; set; }
+    /// <summary>Cómo viene el envase, ej. «Frasco de 500 ml».</summary>
+    public string? PackageDescription { get; set; }
 
     public SupplyType SupplyType { get; set; } = null!;
+}
+
+/// <summary>Movimiento del almacén de medicamentos, en envases.</summary>
+public sealed class SupplyMovement : AuditableEntity
+{
+    public const string Purchase = "purchase";
+    public const string TakeOut = "take_out";
+    public const string Finished = "finished";
+    public const string AdjustIn = "adjust_in";
+    public const string AdjustOut = "adjust_out";
+    public static readonly string[] Types = [Purchase, TakeOut, Finished, AdjustIn, AdjustOut];
+
+    public int Id { get; set; }
+    public int SupplyId { get; set; }
+    public DateOnly MovementDate { get; set; }
+    public string MovementType { get; set; } = string.Empty;
+    public short Quantity { get; set; }
+    public decimal? UnitCost { get; set; }
+    public string? Notes { get; set; }
+
+    public Supply Supply { get; set; } = null!;
+}
+
+/// <summary>Fila de v_supply_stock: envases guardados y en uso.</summary>
+public sealed class SupplyStock
+{
+    public int SupplyId { get; set; }
+    public string CommercialName { get; set; } = string.Empty;
+    public string? PackageDescription { get; set; }
+    public long InStorage { get; set; }
+    public long InUse { get; set; }
+    public DateOnly? LastPurchaseDate { get; set; }
 }
 
 public sealed class VetVisit : AuditableEntity

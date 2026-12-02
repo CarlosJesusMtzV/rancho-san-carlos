@@ -7,7 +7,7 @@ import { can } from '../../../shared/auth/session'
 import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard, UiDialog, UiField, UiLoadError, UiMetric, UiTable, UiToast, UiToggle } from '../../../shared/components'
 import { formatDate, todayIso } from '../../../shared/utils/format'
 import { createAdjustment, getSummary, listStock } from '../api/cheeseApi'
-import { expiryText, expiryTone, formatQuantity, reasonOptions, unitLabel } from '../data/labels'
+import { formatQuantity, reasonOptions, unitLabel } from '../data/labels'
 import type { AdjustmentReason, CheeseSummary, StockItem } from '../types/cheese'
 
 const route = useRoute()
@@ -31,7 +31,6 @@ const columns = [
   { key: 'code' as const, label: 'Tanda o compra' },
   { key: 'productName' as const, label: 'Queso' },
   { key: 'entryDate' as const, label: 'Entró' },
-  { key: 'expiresOn' as const, label: 'Caducidad' },
   { key: 'available' as const, label: 'Disponible' },
   { key: 'id' as const, label: 'Acciones' },
 ]
@@ -128,16 +127,9 @@ onMounted(async () => {
             :description="product.sku === 'QSO-ASA' ? 'De proveedor, leche de vaca' : 'Leche de cabra'"
           />
         </UiCard>
-        <UiCard metric>
-          <UiMetric label="Por caducar" :value="summary.expiringSoon" description="Con existencia, en 2 días o menos" />
-        </UiCard>
       </div>
 
-      <UiAlert v-if="summary.expired" tone="danger" title="Queso caducado en existencia">
-        {{ summary.expired }} {{ summary.expired === 1 ? 'entrada caducó' : 'entradas caducaron' }} y aún tiene{{ summary.expired === 1 ? '' : 'n' }} queso. Regístralo como merma para que no se venda.
-      </UiAlert>
-
-      <UiCard title="Existencias" :description="showAll ? 'Incluye lo agotado de los últimos 90 días.' : 'Solo lo que queda, de la caducidad más próxima a la más lejana.'">
+      <UiCard title="Existencias" :description="showAll ? 'Incluye lo agotado de los últimos 90 días.' : 'Solo lo que queda, de lo más viejo a lo más nuevo.'">
         <div class="panel-filters">
           <UiToggle :model-value="showAll" label="Mostrar agotados" @update:model-value="toggleAll" />
         </div>
@@ -155,13 +147,10 @@ onMounted(async () => {
             <UiBadge v-if="row.source === 'purchase'" tone="purple">De proveedor</UiBadge>
           </template>
           <template #cell-entryDate="{ row }">{{ formatDate(row.entryDate) }}</template>
-          <template #cell-expiresOn="{ row }">
-            {{ formatDate(row.expiresOn) }}
-            <UiBadge v-if="row.available > 0" :tone="expiryTone(row.daysToExpire)">{{ expiryText(row.daysToExpire) }}</UiBadge>
-          </template>
           <template #cell-available="{ row }">
             <strong>{{ formatQuantity(row.available, row.saleUnit) }}</strong>
             <span class="panel-muted"> de {{ formatQuantity(row.quantityIn, row.saleUnit) }}</span>
+            <span v-if="row.piecesIn" class="panel-muted"> · {{ row.piecesLeft }} de {{ row.piecesIn }} piezas</span>
           </template>
           <template #cell-id="{ row }">
             <button

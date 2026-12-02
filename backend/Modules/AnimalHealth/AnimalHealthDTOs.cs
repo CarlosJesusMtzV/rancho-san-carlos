@@ -9,7 +9,15 @@ public sealed record MedicationItem(
     string CommercialName,
     string? ActiveIngredient,
     short DefaultMilkWithdrawalDays,
-    short DefaultMeatWithdrawalDays);
+    short DefaultMeatWithdrawalDays,
+    string? PackageDescription = null,
+    int InStorage = 0,
+    int InUse = 0);
+
+/// <summary>Movimiento del almacén: purchase (compra, entra), take_out (se saca al lugar de trabajo), finished (se acabó el que estaba en uso), adjust_in / adjust_out (corrección del conteo).</summary>
+public sealed record SupplyMovementItem(int Id, int SupplyId, string MedicationName, DateOnly MovementDate, string MovementType, int Quantity, decimal? UnitCost, string? Notes);
+
+public sealed record SupplyMovementInput(DateOnly? MovementDate, string? MovementType, short? Quantity, decimal? UnitCost, string? Notes);
 
 public sealed record HealthCatalog(IReadOnlyList<SupplyTypeItem> SupplyTypes, IReadOnlyList<MedicationItem> Medications);
 
@@ -69,7 +77,8 @@ public sealed record MedicationInput(
     string? CommercialName,
     string? ActiveIngredient,
     short? DefaultMilkWithdrawalDays,
-    short? DefaultMeatWithdrawalDays);
+    short? DefaultMeatWithdrawalDays,
+    string? PackageDescription = null);
 
 /// <summary>Lo que el veterinario hizo en la visita: a quién (elegidos o todos los activos) y qué aplicó.</summary>
 public sealed record VisitAttentionInput(

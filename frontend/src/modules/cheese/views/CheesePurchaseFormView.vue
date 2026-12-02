@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { UiAlert, UiBasePage, UiButton, UiCard, UiDialog, UiField, UiLoadError, UiToast } from '../../../shared/components'
-import { addDays, formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
+import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
 import { createPurchase, createSupplier, deletePurchase, getCatalog, getPurchase, updatePurchase } from '../api/cheeseApi'
-import { formatQuantity, purchaseShelfLifeDays } from '../data/labels'
+import { formatQuantity } from '../data/labels'
 import type { CheeseProduct, CheesePurchase, CheeseSupplier } from '../types/cheese'
 
 const route = useRoute()
@@ -21,7 +21,7 @@ const suppliers = ref<CheeseSupplier[]>([])
 const loadError = ref('')
 const ready = ref(false)
 
-const form = reactive({ supplierId: '', productId: '', purchaseDate: today, quantity: '', unitCost: '', expiresOn: addDays(today, purchaseShelfLifeDays), notes: '' })
+const form = reactive({ supplierId: '', productId: '', purchaseDate: today, quantity: '', unitCost: '', notes: '' })
 const saveError = ref('')
 const saving = ref(false)
 
@@ -46,13 +46,6 @@ const total = computed(() => {
   return quantity > 0 && form.unitCost !== '' && cost >= 0 ? Math.round(quantity * cost * 100) / 100 : null
 })
 
-// La caducidad sigue a la fecha de compra (15 días) mientras no se haya cambiado a mano.
-watch(() => form.purchaseDate, (date, previous) => {
-  if (date && previous && form.expiresOn === addDays(previous, purchaseShelfLifeDays)) {
-    form.expiresOn = addDays(date, purchaseShelfLifeDays)
-  }
-})
-
 function fill(detail: CheesePurchase): void {
   purchase.value = detail
   Object.assign(form, {
@@ -61,7 +54,6 @@ function fill(detail: CheesePurchase): void {
     purchaseDate: detail.purchaseDate,
     quantity: String(detail.quantity),
     unitCost: String(detail.unitCost),
-    expiresOn: detail.expiresOn,
     notes: detail.notes ?? '',
   })
 }
@@ -87,7 +79,6 @@ function validate(): string {
   const quantity = Number(form.quantity)
   if (!(quantity > 0) || !Number.isInteger(quantity)) return 'Las piezas compradas deben ser un número entero mayor que 0.'
   if (form.unitCost === '' || !(Number(form.unitCost) >= 0)) return 'Indica el costo por pieza.'
-  if (!form.expiresOn || form.expiresOn <= form.purchaseDate) return 'La caducidad debe ser posterior a la fecha de compra.'
   if (purchase.value && quantity < purchase.value.consumed) return `Ya salieron ${formatQuantity(purchase.value.consumed, 'piece')}: no pueden ser menos piezas.`
   return ''
 }
@@ -101,7 +92,6 @@ async function save(): Promise<void> {
     supplierId: Number(form.supplierId),
     productId: Number(form.productId),
     purchaseDate: form.purchaseDate,
-    expiresOn: form.expiresOn,
     quantity: Number(form.quantity),
     unitCost: Number(form.unitCost),
     notes: form.notes.trim() || null,
@@ -191,11 +181,10 @@ onMounted(load)
           <UiField v-model="form.quantity" label="Piezas *" type="number" min="1" step="1" inputmode="numeric" required
             :hint="purchase && purchase.consumed > 0 ? `Ya salieron ${formatQuantity(purchase.consumed, 'piece')}.` : undefined" />
           <UiField v-model="form.unitCost" label="Costo por pieza (MXN) *" type="number" min="0" step="0.01" inputmode="decimal" required />
-          <UiField v-model="form.expiresOn" label="Caducidad *" type="date" :min="addDays(form.purchaseDate || today, 1)" required />
           <UiField v-model="form.notes" label="Notas" maxlength="255" />
         </div>
         <p class="panel-muted">
-          {{ product?.name ?? 'Queso de reventa' }}: no se elabora aquí ni tiene trazabilidad a la ordeña. Caducidad sugerida: {{ purchaseShelfLifeDays }} días.
+          {{ product?.name ?? 'Queso de reventa' }}: piezas de medio kilo; no se elabora aquí ni tiene trazabilidad a la ordeña.<template v-if="Number(form.quantity) > 0"> {{ form.quantity }} piezas son {{ (Number(form.quantity) * 0.5).toLocaleString('es-MX') }} kg.</template>
           <template v-if="total !== null"> Total de la compra: <strong>{{ formatMoney(total) }}</strong>.</template>
         </p>
       </UiCard>

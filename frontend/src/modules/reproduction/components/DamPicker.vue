@@ -42,7 +42,7 @@ function setSpecies(value: 0 | 1 | 2): void {
   if (breed.value && value && breed.value.speciesId !== value) breedId.value = ''
 }
 
-const label = (animal: AnimalSummary) => (animal.name ? `${animal.visualTag} · ${animal.name}` : animal.visualTag)
+const label = (animal: AnimalSummary) => (animal.name ? `${animal.visualTag} - ${animal.name}` : animal.visualTag)
 </script>
 
 <template>

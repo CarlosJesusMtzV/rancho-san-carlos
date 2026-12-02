@@ -14,6 +14,32 @@ export interface MedicationItem {
   activeIngredient: string | null
   defaultMilkWithdrawalDays: number
   defaultMeatWithdrawalDays: number
+  /** Cómo viene el envase, ej. «Frasco de 500 ml». */
+  packageDescription: string | null
+  /** Envases guardados en el almacén y abiertos en el lugar de trabajo. */
+  inStorage: number
+  inUse: number
+}
+
+export type SupplyMovementType = 'purchase' | 'take_out' | 'finished' | 'adjust_in' | 'adjust_out'
+
+export interface SupplyMovement {
+  id: number
+  supplyId: number
+  medicationName: string
+  movementDate: string
+  movementType: SupplyMovementType
+  quantity: number
+  unitCost: number | null
+  notes: string | null
+}
+
+export interface SupplyMovementInput {
+  movementDate: string
+  movementType: SupplyMovementType
+  quantity: number
+  unitCost?: number | null
+  notes?: string | null
 }
 
 export interface HealthCatalog {
@@ -84,6 +110,7 @@ export interface MedicationInput {
   activeIngredient: string | null
   defaultMilkWithdrawalDays: number
   defaultMeatWithdrawalDays: number
+  packageDescription?: string | null
 }
 
 export interface VisitAttentionInput {

@@ -83,6 +83,8 @@ La migración 08 quita 7 tablas que no se usaban (equipo, vehículos e instalaci
 
 Para cargar el ganado real del rancho y los datos de ejemplo (cabras, sanidad, matanza, quesería y ventas) sigue [`docs/carga-ganado-real.md`](carga-ganado-real.md).
 
+Para dejarlo funcionando en el servidor Debian y publicarlo con Cloudflare Tunnel sigue [`docs/servidor-debian.md`](servidor-debian.md).
+
 Después de la migración 07 vuelve a correr `python scripts/setup-dev.py` con tu mismo `--project-name`: reconstruye la API, genera la contraseña temporal del dueño y la muestra al final.
 
 Para empezar de cero con otro volumen usa otro nombre de proyecto:

@@ -33,14 +33,17 @@ services:
       ASPNETCORE_Kestrel__Certificates__Default__Path: /https/localhost.crt
       ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /https/localhost.key
       ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=tecnm_template;Username=tecnm_app;Password=${TECNM_DB_PASSWORD:?Ejecuta scripts/setup-dev.sh primero}
-      Cors__AllowedOrigins: https://localhost:${TECNM_FRONTEND_PORT:-5173},https://127.0.0.1:${TECNM_FRONTEND_PORT:-5173}
+      # TECNM_PUBLIC_ORIGIN: el dominio público cuando se sirve por un túnel (p. ej. https://ranchosancarlosm.dpdns.org).
+      Cors__AllowedOrigins: https://localhost:${TECNM_FRONTEND_PORT:-5173},https://127.0.0.1:${TECNM_FRONTEND_PORT:-5173},${TECNM_PUBLIC_ORIGIN:-https://localhost}
       # Primer dueño del panel: solo se usa si aún no hay cuentas.
       Bootstrap__OwnerUsername: ${TECNM_OWNER_USERNAME:-}
       Bootstrap__OwnerPassword: ${TECNM_OWNER_PASSWORD:-}
+      DataProtection__KeysPath: /keys
     ports:
       - "127.0.0.1:${TECNM_BACKEND_PORT:-7001}:8081"
     volumes:
       - ./.docker/certs:/https:ro
+      - dataprotection_keys:/keys
     networks: [web, data]
     depends_on:
       db:
@@ -80,3 +83,4 @@ networks:
     internal: true
 volumes:
   postgres_data:
+  dataprotection_keys:

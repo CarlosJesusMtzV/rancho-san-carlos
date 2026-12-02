@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -75,6 +76,14 @@ builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddScoped<AccessService>();
+// Llaves de las cookies de sesión en un volumen: así actualizar o reiniciar el contenedor no cierra las sesiones.
+if (configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+{
+    builder.Services.AddDataProtection()
+        .SetApplicationName("rancho-san-carlos")
+        .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+}
+
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {
     options.Cookie.Name = "rsc_session";
@@ -121,9 +130,12 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy(TecNM.Api.Modules.WebOrders.PublicWebOrdersController.RateLimitPolicy, context =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-            context.Request.Headers["X-Forwarded-For"].ToString().Split(',')[0].Trim() is { Length: > 0 } forwarded
-                ? forwarded
-                : context.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
+            // Detrás de Cloudflare Tunnel la IP real del cliente llega en CF-Connecting-IP; si no, la de X-Forwarded-For o la conexión.
+            context.Request.Headers["CF-Connecting-IP"].ToString().Trim() is { Length: > 0 } cloudflare
+                ? cloudflare
+                : context.Request.Headers["X-Forwarded-For"].ToString().Split(',')[0].Trim() is { Length: > 0 } forwarded
+                    ? forwarded
+                    : context.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
             _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 8, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
 });
 builder.Services.AddCors(options => options.AddPolicy(FrontendCors, policy =>

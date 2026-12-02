@@ -10,7 +10,8 @@ Sanidad, en lo que va del año, para los animales que estaban en el hato en cada
 - Lo que hace el rancho: vacuna de las vacas dos veces al año, baño repelente cada 4 semanas en temporada
   de mosca, Bolfo en las orejas cada 2 meses, vitaminas; a las cabras, vacuna, vitaminas y Bolfo antes de
   la temporada de ordeña (nada con retiro de leche mientras se ordeñan).
-- Una visita del veterinario al mes: revisión, desparasitación de cabras e inyecciones a enfermos.
+- Una visita del veterinario al mes (casi siempre el MVZ Salinas; cuando no puede, la MVZ Treviño o el MVZ Garza):
+  revisión, desparasitación de cabras e inyecciones a enfermos.
 
 Retiros activos: dos vacas y una chiva seca tratadas con oxitetraciclina hace pocos días y un becerro
 desparasitado con ivermectina, para ver los retiros vigentes en el tablero y en la ordeña.
@@ -50,7 +51,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from generar_ejemplo_cabras import MILK_DAYS, generate, q  # noqa: E402
 
-VET = 'MVZ Jorge Salinas'
+VETS = ['MVZ Jorge Salinas', 'MVZ Laura Treviño', 'MVZ Ricardo Garza']  # los de ejemplo de database.sql
 MILK_PRICE = 11
 CHEESE_PRICE_STORE = 115
 LIVE_KID_PRICE = 300
@@ -175,11 +176,13 @@ def health_sql(today: dt.date) -> list[str]:
         usable = [item for item in attentions if not (item[0] == 2 and day > goat_limit and item[4])]
         if not usable:
             continue
+        # Casi siempre viene el de cabecera; cuando no puede, viene otro.
+        vet = VETS[0] if month % 4 else VETS[1 + (month // 4) % 2]
         med_cost = sum(250 * len(item[4]) * (item[3] or 20) // 4 for item in usable)
         notes = '; '.join(item[2] for item in usable)
         lines += ['DO $$', 'DECLARE v_visit integer; v_count integer;', 'BEGIN',
-                  '    INSERT INTO vet_visits (visit_date, vet_name, service_fee, medication_cost, notes)',
-                  f'    VALUES ({q(day)}, {q(VET)}, {fee}, {med_cost}, {q(notes[:255])}) RETURNING id INTO v_visit;']
+                  '    INSERT INTO vet_visits (visit_date, veterinarian_id, service_fee, medication_cost, notes)',
+                  f'    SELECT {q(day)}, id, {fee}, {med_cost}, {q(notes[:255])} FROM veterinarians WHERE full_name = {q(vet)} RETURNING id INTO v_visit;']
         for index, (species, kind, diagnosis, count, products) in enumerate(usable):
             limit = f'ORDER BY md5(a.id::text || {q(str(day) + str(index))}) LIMIT {count}' if count else ''
             lines += [

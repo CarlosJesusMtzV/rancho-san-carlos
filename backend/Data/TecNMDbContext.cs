@@ -21,6 +21,7 @@ public sealed partial class TecNMDbContext(DbContextOptions<TecNMDbContext> opti
     public DbSet<SupplyType> SupplyTypes => Set<SupplyType>();
     public DbSet<Supply> Supplies => Set<Supply>();
     public DbSet<VetVisit> VetVisits => Set<VetVisit>();
+    public DbSet<Veterinarian> Veterinarians => Set<Veterinarian>();
     public DbSet<HealthEvent> HealthEvents => Set<HealthEvent>();
     public DbSet<Treatment> Treatments => Set<Treatment>();
     public DbSet<ActiveWithdrawal> ActiveWithdrawals => Set<ActiveWithdrawal>();

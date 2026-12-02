@@ -24,7 +24,7 @@ La ruta base es `/api/animal-health` porque `/api/health` es el health check del
 | S7 | Los días de retiro de leche y carne son de 0 a 365; si no se envían, se toman los sugeridos del medicamento. | 400 |
 | S8 | No se duplica un evento del mismo tipo, para el mismo animal y el mismo día. Evita el doble envío. | 409 |
 | S9 | Borrar un evento es borrado lógico del evento y sus tratamientos; deja de contar para los retiros. | — |
-| S10 | La visita lleva fecha no futura y nombre del veterinario (hasta 120). Honorarios y medicamentos de 0 a 1,000,000 con dos decimales. | 400 / 422 |
+| S10 | La visita lleva fecha no futura y quién vino: `veterinarianId` de la lista (no uno de baja, salvo el que ya tenía la visita) o `vetName` («Otro», hasta 120), que se busca sin importar mayúsculas y, si no está, se agrega a la lista. Honorarios y medicamentos de 0 a 1,000,000 con dos decimales. | 400 / 422 |
 | S11 | No se cambia la fecha de una visita que ya tiene eventos. Las visitas no se borran: conservan lo pagado. | 409 |
 | S12 | Medicamento con nombre comercial único (sin distinguir mayúsculas), tipo de sanidad y retiros de 0 a 365. | 409 / 422 / 400 |
 
@@ -55,7 +55,7 @@ HealthCatalog { supplyTypes: { id, name, category }[]; medications: MedicationIt
 MedicationItem { id, supplyTypeId, supplyTypeName, commercialName, activeIngredient | null,
   defaultMilkWithdrawalDays, defaultMeatWithdrawalDays }
 
-VetVisitSummary { id, visitDate, vetName, serviceFee, medicationCost, total, notes | null, eventCount, animalCount }
+VetVisitSummary { id, visitDate, veterinarianId, vetName, serviceFee, medicationCost, total, notes | null, eventCount, animalCount }
 VetVisitDetail extends VetVisitSummary { events: HealthEventItem[] }
 
 HealthEventItem {
@@ -76,7 +76,7 @@ Peticiones:
 ```ts
 MedicationInput { supplyTypeId, commercialName, activeIngredient?, defaultMilkWithdrawalDays, defaultMeatWithdrawalDays }
 VetVisitInput {
-  visitDate, vetName, serviceFee, medicationCost, notes?,
+  visitDate, veterinarianId? | vetName?, serviceFee, medicationCost, notes?,
   attention?: { animalIds?: number[]; allActive?: boolean; speciesId?: 1 | 2; eventType, diagnosis?, treatments: [...] }
 }
 CreateEvents {
@@ -100,3 +100,4 @@ CreateEvents {
 7. Tras tratar una cabra con 4 días de retiro de leche, aparece en `GET /withdrawals` y la base rechaza su ordeña hasta la fecha indicada.
 8. Borrar ese evento la quita de `GET /withdrawals`.
 9. Cambiar la fecha de una visita con eventos responde 409; cambiar el veterinario o los montos responde 200.
+10. Veterinarios (V1–V8): `GET /veterinarians` (activos, el que más viene primero; `all=true` incluye los de baja), `POST` y `PUT /veterinarians/{id}` (`fullName`, `phone`, `notes`, `active`; nombre repetido 409). Trae tres de ejemplo: MVZ Jorge Salinas, MVZ Laura Treviño y MVZ Ricardo Garza.

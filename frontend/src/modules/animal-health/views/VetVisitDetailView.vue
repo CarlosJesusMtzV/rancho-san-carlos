@@ -6,9 +6,11 @@ import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
 import { UiAlert, UiBasePage, UiButton, UiCard, UiField, UiLoadError, UiToast } from '../../../shared/components'
 import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
-import { getVisit, updateVisit } from '../api/healthApi'
+import { getVisit, listVeterinarians, updateVisit } from '../api/healthApi'
 import HealthEventsTable from '../components/HealthEventsTable.vue'
-import type { VetVisitDetail } from '../types/health'
+import VetPicker from '../components/VetPicker.vue'
+import { vetPayload } from '../components/vetChoice'
+import type { Veterinarian, VetVisitDetail } from '../types/health'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,7 +19,8 @@ const visit = ref<VetVisitDetail | null>(null)
 const error = ref('')
 const today = todayIso()
 
-const form = reactive({ visitDate: '', vetName: '', serviceFee: '', medicationCost: '', notes: '' })
+const vets = ref<Veterinarian[]>([])
+const form = reactive({ visitDate: '', vetChoice: '', otherVet: '', serviceFee: '', medicationCost: '', notes: '' })
 const saveError = ref('')
 const saving = ref(false)
 const id = computed(() => Number(route.params.id))
@@ -27,7 +30,8 @@ function fill(detail: VetVisitDetail): void {
   visit.value = detail
   Object.assign(form, {
     visitDate: detail.visitDate,
-    vetName: detail.vetName,
+    vetChoice: String(detail.veterinarianId),
+    otherVet: '',
     serviceFee: String(detail.serviceFee ?? ''),
     medicationCost: String(detail.medicationCost ?? ''),
     notes: detail.notes ?? '',
@@ -37,7 +41,9 @@ function fill(detail: VetVisitDetail): void {
 async function load(): Promise<void> {
   error.value = ''
   try {
-    fill(await getVisit(id.value))
+    const [detail, vetList] = await Promise.all([getVisit(id.value), listVeterinarians(true)])
+    vets.value = vetList
+    fill(detail)
   } catch (cause) {
     error.value = getApiErrorMessage(cause)
   }
@@ -46,19 +52,21 @@ async function load(): Promise<void> {
 async function save(): Promise<void> {
   if (saving.value) return
   saveError.value = ''
-  if (!form.vetName.trim()) {
-    saveError.value = 'Escribe el nombre del veterinario.'
+  const vet = vetPayload(form.vetChoice, form.otherVet)
+  if (typeof vet === 'string') {
+    saveError.value = vet
     return
   }
   saving.value = true
   try {
     fill(await updateVisit(id.value, {
       visitDate: form.visitDate,
-      vetName: form.vetName.trim(),
+      ...vet,
       serviceFee: Number(form.serviceFee) || 0,
       medicationCost: Number(form.medicationCost) || 0,
       notes: form.notes.trim() || null,
     }))
+    if ('vetName' in vet) vets.value = await listVeterinarians(true)
     toast.value?.show('Visita actualizada.')
   } catch (cause) {
     saveError.value = getApiErrorMessage(cause)
@@ -100,7 +108,7 @@ onMounted(async () => {
             :disabled="visit.eventCount > 0"
             :hint="visit.eventCount > 0 ? 'No se cambia porque ya tiene eventos.' : undefined"
           />
-          <UiField v-model="form.vetName" label="Veterinario *" maxlength="120" required />
+          <VetPicker v-model:choice="form.vetChoice" v-model:other-name="form.otherVet" :vets="vets" :current-id="visit.veterinarianId" />
           <template v-if="can('payments.view')">
             <UiField v-model="form.serviceFee" label="Honorarios ($)" type="number" min="0" step="0.01" inputmode="decimal" />
             <UiField v-model="form.medicationCost" label="Medicamentos ($)" type="number" min="0" step="0.01" inputmode="decimal" />

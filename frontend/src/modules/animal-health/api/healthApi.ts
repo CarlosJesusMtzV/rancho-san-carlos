@@ -10,6 +10,8 @@ import type {
   MedicationItem,
   SupplyMovement,
   SupplyMovementInput,
+  Veterinarian,
+  VeterinarianInput,
   VetVisitDetail,
   VetVisitInput,
   VetVisitSummary,
@@ -74,3 +76,15 @@ export async function listWithdrawals(): Promise<ActiveWithdrawal[]> {
   return (await http.get<ActiveWithdrawal[]>(`${base}/withdrawals`)).data
 }
 
+
+export async function listVeterinarians(all = false): Promise<Veterinarian[]> {
+  return (await http.get<Veterinarian[]>(`${base}/veterinarians`, { params: { all: all || undefined } })).data
+}
+
+export async function createVeterinarian(input: VeterinarianInput): Promise<Veterinarian> {
+  return (await http.post<Veterinarian>(`${base}/veterinarians`, input)).data
+}
+
+export async function updateVeterinarian(id: number, input: VeterinarianInput): Promise<Veterinarian> {
+  return (await http.put<Veterinarian>(`${base}/veterinarians/${id}`, input)).data
+}

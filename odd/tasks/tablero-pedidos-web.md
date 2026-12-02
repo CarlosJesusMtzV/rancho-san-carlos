@@ -18,12 +18,14 @@
 - [x] Panel: tablero, `UiChart`, bandeja «Pedidos de la página», almacén, ordeña, partos, quesería sin caducidad.
 - [x] Página: pedido con datos del cliente, folio y consulta de estado.
 - [x] Generador de la operación de ejemplo.
+- [x] Catálogo de veterinarios (migración 14): se elige quién vino o «Otro», que queda en la lista; pantalla Veterinarios con alta, edición y baja.
 - [ ] Aplicar en la laptop (base nueva y cargar los tres SQL en orden).
 
 ## Verificación y evidencia
 
 Ejecutado el 2026-12-01 con .NET 10 y PostgreSQL 16 local:
 
+- Migración 14 sobre el esquema anterior (con visitas de nombres repetidos en mayúsculas y minúsculas): idéntica a `database.sql`; sanidad V1–V8 y prueba de navegador de veterinarios sin fallas.
 - Migración 13 sobre el esquema anterior: idéntica a `database.sql` (`pg_dump -s`), también con datos cargados.
 - API real sin fallas: Acceso, Quesería, Sanidad (con almacén M1–M8), Hato, Cabritos, Ordeña, Reproducción, Ventas, Matanza y Pedidos web (W1–W20, incluido el límite por IP).
 - Navegador sin fallas: Acceso, Quesería, Sanidad, Hato, Ordeña, Ventas, Matanza y Pedidos web (página en celular → bandeja → consulta del cliente). Tablero revisado a 1366 px y a 390 px en oscuro sin desborde.

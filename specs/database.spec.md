@@ -4,7 +4,7 @@
 
 Contrato del esquema PostgreSQL definido en [`database.sql`](../database.sql). Parte del diseño original `BDPRY.sql` (50 tablas, sintaxis de SQL Server exportada de un diagrama) y lo corrige para PostgreSQL 15 y las convenciones del template.
 
-- 50 tablas, 9 vistas y 13 triggers de reglas sanitarias, de quesería, de matanza y de ventas, todo en `snake_case` e inglés.
+- 51 tablas, 9 vistas y 13 triggers de reglas sanitarias, de quesería, de matanza y de ventas, todo en `snake_case` e inglés.
 - Solo ganado bovino y caprino; reglas de dominio en [`domain.spec.md`](domain.spec.md).
 - Se ejecuta al inicializar un volumen nuevo. No migra bases existentes.
 
@@ -54,7 +54,8 @@ Se conservan en todas las tablas, renombradas:
 | `Dieta` | `diets` |  |
 | `RegistroAlimentacion` | `feeding_records` |  |
 | `EventoSanitario` | `health_events` | `event_type` con valores controlados (vacuna, desparasitación o baño, vitaminas, enfermedad, lesión, revisión, otro); `id_empleado_vet` se sustituye por la visita opcional `vet_visit_id`. |
-| — (nueva) | `vet_visits` | Visita del veterinario externo con honorarios y costo de medicamentos. |
+| — (nueva) | `veterinarians` | Veterinarios que visitan el rancho (nombre, teléfono, notas, activo); trae tres de ejemplo. |
+| — (nueva) | `vet_visits` | Visita del veterinario externo (`veterinarian_id`) con honorarios y costo de medicamentos. |
 | `Tratamiento` | `treatments` | `periodo_retiro_dias` se divide en retiro de leche y de carne. |
 | `PruebaLaboratorio` | — | Se quitó `lab_tests` en la migración 12: el laboratorio lo maneja el veterinario. |
 | `TipoProducto` | `product_types` | `kind`: queso propio, queso de reventa, ganado en pie o canal. |
@@ -148,6 +149,7 @@ Solo catálogos: 2 especies, 3 tipos de insumo (Medicamento, Vacuna, Desparasita
 | 11 | `2026-11-30-11-sin-empadre-sementales.sql` | `animals.is_sire`; `birth_events.sire_id` (copiado del empadre); quita `breeding_seasons`, `breeding_events` y `pregnancy_checks` con sus datos |
 | 12 | `2026-12-01-12-leche-comprada-piezas.sql` | `milk_purchases` y `cheese_batch_milk` (las tandas pasan su ordeña ahí y se quita `cheese_batches.milk_lot_id`); `order_items.pieces`; `v_kid_sale_candidates`; tipo de evento `vitamins`; quita `lab_tests` (se detiene si tiene datos) |
 | 13 | `2026-12-01-13-sin-caducidad-almacen-pedidos-web.sql` | Quita la caducidad de tandas y compras de queso; `cheese_batch_outputs.pieces`, `products.piece_weight_kg`; almacén de medicamentos `supply_movements` y `v_supply_stock` en lugar de `supply_stock` (se detiene si tiene datos); `web_orders` y `web_order_items`; `v_calf_sale_candidates` solo machos |
+| 14 | `2026-12-01-14-veterinarios.sql` | Tabla `veterinarians` con tres de ejemplo; `vet_visits.veterinarian_id` en lugar de `vet_name` (los nombres ya usados pasan a la lista sin repetir). No borra datos |
 
 Comprobado para cada script: aplicarlo sobre una base creada con el esquema anterior deja el mismo esquema que el `database.sql` correspondiente (comparación con `pg_dump -s`).
 
@@ -165,7 +167,7 @@ Mapeadas: `species`, `breeds`, `animal_lots`, `animals`, `weight_records` y la v
 Verificado en PostgreSQL 16 local el 2026-11-10 (la imagen del proyecto usa PostgreSQL 15; falta repetirlo con Docker):
 
 1. El script completo corre en una transacción sin errores.
-2. 50 tablas, 9 vistas, 13 triggers, 0 identificadores con mayúsculas.
+2. 51 tablas, 9 vistas, 13 triggers, 0 identificadores con mayúsculas.
 3. Ordeña de cabra aceptada; ordeña de bovino, de macho o de cabra con retiro rechazada; aceptada al terminar el retiro.
 4. Matanza de bovino, de cabrito con retiro o con canal mayor que el peso vivo rechazada; aceptada tras el retiro.
 5. Raza o lote de otra especie y tercera especie rechazados.

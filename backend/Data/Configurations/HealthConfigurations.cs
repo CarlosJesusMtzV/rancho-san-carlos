@@ -23,11 +23,21 @@ public sealed class SupplyConfiguration : IEntityTypeConfiguration<Supply>
     }
 }
 
+public sealed class VeterinarianConfiguration : IEntityTypeConfiguration<Veterinarian>
+{
+    public void Configure(EntityTypeBuilder<Veterinarian> builder)
+    {
+        builder.ToTable("veterinarians");
+        builder.HasQueryFilter(vet => vet.DeletedAt == null);
+    }
+}
+
 public sealed class VetVisitConfiguration : IEntityTypeConfiguration<VetVisit>
 {
     public void Configure(EntityTypeBuilder<VetVisit> builder)
     {
         builder.ToTable("vet_visits");
+        builder.HasOne(visit => visit.Veterinarian).WithMany().HasForeignKey(visit => visit.VeterinarianId);
         builder.Property(visit => visit.ServiceFee).HasPrecision(10, 2);
         builder.Property(visit => visit.MedicationCost).HasPrecision(10, 2);
         builder.HasMany(visit => visit.Events).WithOne(item => item.VetVisit).HasForeignKey(item => item.VetVisitId);

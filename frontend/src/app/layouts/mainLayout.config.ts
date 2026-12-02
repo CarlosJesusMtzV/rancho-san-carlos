@@ -39,6 +39,7 @@ export const sidebarNavigation: NavigationItem[] = [
       { label: 'Registrar evento', to: '/panel/sanidad/eventos/nuevo' },
       { label: 'Registrar visita', to: '/panel/sanidad/visitas/nueva' },
       { label: 'Visitas del veterinario', to: '/panel/sanidad/visitas' },
+      { label: 'Veterinarios', to: '/panel/sanidad/veterinarios' },
       { label: 'Historial', to: '/panel/sanidad/historial' },
       { label: 'Medicamentos y almacén', to: '/panel/sanidad/medicamentos' },
     ],

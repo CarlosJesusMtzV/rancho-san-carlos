@@ -60,11 +60,22 @@ public sealed class SupplyStock
     public DateOnly? LastPurchaseDate { get; set; }
 }
 
+/// <summary>Veterinario externo; en cada visita se elige quién vino. De baja: Active = false (sus visitas se conservan).</summary>
+public sealed class Veterinarian : AuditableEntity
+{
+    public int Id { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string? Phone { get; set; }
+    public string? Notes { get; set; }
+    public bool Active { get; set; } = true;
+}
+
 public sealed class VetVisit : AuditableEntity
 {
     public int Id { get; set; }
     public DateOnly VisitDate { get; set; }
-    public string VetName { get; set; } = string.Empty;
+    public int VeterinarianId { get; set; }
+    public Veterinarian Veterinarian { get; set; } = null!;
     public decimal ServiceFee { get; set; }
     public decimal MedicationCost { get; set; }
     public string? Notes { get; set; }

@@ -138,7 +138,8 @@ public sealed partial class AnimalHealthService(TecNMDbContext db, ICurrentUser 
             .Select(visit => new VetVisitSummary(
                 visit.Id,
                 visit.VisitDate,
-                visit.VetName,
+                visit.VeterinarianId,
+                visit.Veterinarian.FullName,
                 showAmounts ? visit.ServiceFee : null,
                 showAmounts ? visit.MedicationCost : null,
                 showAmounts ? visit.ServiceFee + visit.MedicationCost : null,
@@ -150,7 +151,7 @@ public sealed partial class AnimalHealthService(TecNMDbContext db, ICurrentUser 
 
     public async Task<VetVisitDetail> GetVisitAsync(int id, CancellationToken cancellationToken)
     {
-        var visit = await db.VetVisits.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, cancellationToken)
+        var visit = await db.VetVisits.AsNoTracking().Include(item => item.Veterinarian).FirstOrDefaultAsync(item => item.Id == id, cancellationToken)
             ?? throw ApiException.NotFound("La visita no existe.");
         var events = await LoadEventsAsync(EventsQuery().Where(item => item.VetVisitId == id), cancellationToken);
 
@@ -158,7 +159,8 @@ public sealed partial class AnimalHealthService(TecNMDbContext db, ICurrentUser 
         return new VetVisitDetail(
             visit.Id,
             visit.VisitDate,
-            visit.VetName,
+            visit.VeterinarianId,
+            visit.Veterinarian.FullName,
             showAmounts ? visit.ServiceFee : null,
             showAmounts ? visit.MedicationCost : null,
             showAmounts ? visit.ServiceFee + visit.MedicationCost : null,
@@ -172,6 +174,7 @@ public sealed partial class AnimalHealthService(TecNMDbContext db, ICurrentUser 
     {
         var visit = new VetVisit();
         ApplyVisit(visit, input);
+        await ApplyVeterinarianAsync(visit, input, cancellationToken);
         db.VetVisits.Add(visit);
         if (input.Attention is { } attention)
         {
@@ -197,6 +200,7 @@ public sealed partial class AnimalHealthService(TecNMDbContext db, ICurrentUser 
             ?? throw ApiException.NotFound("La visita no existe.");
         var previousDate = visit.VisitDate;
         ApplyVisit(visit, input);
+        await ApplyVeterinarianAsync(visit, input, cancellationToken);
 
         if (visit.VisitDate != previousDate && await db.HealthEvents.AnyAsync(item => item.VetVisitId == id, cancellationToken))
         {
@@ -210,13 +214,7 @@ public sealed partial class AnimalHealthService(TecNMDbContext db, ICurrentUser 
     private void ApplyVisit(VetVisit visit, VetVisitInput input)
     {
         var date = input.VisitDate ?? throw ApiException.BadRequest("Indica la fecha de la visita.");
-        var vetName = TextInput.Clean(input.VetName) ?? throw ApiException.BadRequest("Escribe el nombre del veterinario.");
         var notes = TextInput.Clean(input.Notes);
-        if (vetName.Length > 120)
-        {
-            throw ApiException.BadRequest("El nombre del veterinario admite hasta 120 caracteres.");
-        }
-
         if (notes?.Length > 255)
         {
             throw ApiException.BadRequest("Las notas admiten hasta 255 caracteres.");
@@ -240,7 +238,6 @@ public sealed partial class AnimalHealthService(TecNMDbContext db, ICurrentUser 
         }
 
         visit.VisitDate = date;
-        visit.VetName = vetName;
         visit.ServiceFee = serviceFee;
         visit.MedicationCost = medicationCost;
         visit.Notes = notes;
@@ -535,7 +532,7 @@ public sealed partial class AnimalHealthService(TecNMDbContext db, ICurrentUser 
     {
         var rows = await query
             .Include(item => item.Animal)
-            .Include(item => item.VetVisit)
+            .Include(item => item.VetVisit).ThenInclude(visit => visit!.Veterinarian)
             .Include(item => item.Treatments).ThenInclude(treatment => treatment.Supply)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
@@ -565,7 +562,7 @@ public sealed partial class AnimalHealthService(TecNMDbContext db, ICurrentUser 
             item.EventType,
             item.Diagnosis,
             item.VetVisitId,
-            item.VetVisit?.VetName,
+            item.VetVisit?.Veterinarian.FullName,
             treatments,
             AllowedFrom(item.EventDate, treatments.Select(treatment => treatment.MilkWithdrawalDays)),
             AllowedFrom(item.EventDate, treatments.Select(treatment => treatment.MeatWithdrawalDays)));

@@ -44,6 +44,7 @@ public sealed record CreatedEvents(int Created, IReadOnlyList<HealthEventItem> E
 public sealed record VetVisitSummary(
     int Id,
     DateOnly VisitDate,
+    int VeterinarianId,
     string VetName,
     decimal? ServiceFee,
     decimal? MedicationCost,
@@ -55,6 +56,7 @@ public sealed record VetVisitSummary(
 public sealed record VetVisitDetail(
     int Id,
     DateOnly VisitDate,
+    int VeterinarianId,
     string VetName,
     decimal? ServiceFee,
     decimal? MedicationCost,
@@ -89,13 +91,19 @@ public sealed record VisitAttentionInput(
     string? Diagnosis,
     IReadOnlyList<TreatmentInput>? Treatments);
 
+/// <summary>Quién vino: VeterinarianId de la lista, o VetName («Otro») que se busca por nombre o se agrega a la lista.</summary>
 public sealed record VetVisitInput(
     DateOnly? VisitDate,
     string? VetName,
     decimal? ServiceFee,
     decimal? MedicationCost,
     string? Notes,
-    VisitAttentionInput? Attention = null);
+    VisitAttentionInput? Attention = null,
+    int? VeterinarianId = null);
+
+public sealed record VeterinarianItem(int Id, string FullName, string? Phone, string? Notes, bool Active, int VisitCount, DateOnly? LastVisit);
+
+public sealed record VeterinarianInput(string? FullName, string? Phone, string? Notes, bool? Active);
 
 public sealed record TreatmentInput(int SupplyId, string? Dose, short? MilkWithdrawalDays, short? MeatWithdrawalDays);
 

@@ -79,6 +79,7 @@ export interface HealthEventPage {
 }
 
 export interface VetVisitSummary {
+  veterinarianId: number
   id: number
   visitDate: string
   vetName: string
@@ -122,9 +123,28 @@ export interface VisitAttentionInput {
   treatments: TreatmentInput[]
 }
 
+export interface Veterinarian {
+  id: number
+  fullName: string
+  phone: string | null
+  notes: string | null
+  active: boolean
+  visitCount: number
+  lastVisit: string | null
+}
+
+export interface VeterinarianInput {
+  fullName: string
+  phone: string | null
+  notes: string | null
+  active: boolean
+}
+
+/** Quién vino: uno de la lista (veterinarianId) u «Otro» por nombre (vetName), que se agrega a la lista. */
 export interface VetVisitInput {
   visitDate: string
-  vetName: string
+  veterinarianId?: number
+  vetName?: string
   serviceFee: number
   medicationCost: number
   notes: string | null

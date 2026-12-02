@@ -42,6 +42,21 @@ public sealed class AnimalHealthController(AnimalHealthService health) : Control
     }
 
     [RequirePermission(Permissions.HealthRead)]
+    [HttpGet("veterinarians")]
+    public Task<IReadOnlyList<VeterinarianItem>> ListVeterinarians([FromQuery] bool all, CancellationToken cancellationToken) =>
+        health.ListVeterinariansAsync(all, cancellationToken);
+
+    [RequirePermission(Permissions.HealthWrite)]
+    [HttpPost("veterinarians")]
+    public async Task<ActionResult<VeterinarianItem>> CreateVeterinarian(VeterinarianInput input, CancellationToken cancellationToken) =>
+        StatusCode(StatusCodes.Status201Created, await health.CreateVeterinarianAsync(input, cancellationToken));
+
+    [RequirePermission(Permissions.HealthWrite)]
+    [HttpPut("veterinarians/{id:int}")]
+    public Task<VeterinarianItem> UpdateVeterinarian(int id, VeterinarianInput input, CancellationToken cancellationToken) =>
+        health.UpdateVeterinarianAsync(id, input, cancellationToken);
+
+    [RequirePermission(Permissions.HealthRead)]
     [HttpGet("visits")]
     public Task<IReadOnlyList<VetVisitSummary>> ListVisits([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken cancellationToken) =>
         health.ListVisitsAsync(from, to, cancellationToken);

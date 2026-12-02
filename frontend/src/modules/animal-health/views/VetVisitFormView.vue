@@ -7,12 +7,14 @@ import { can } from '../../../shared/auth/session'
 import { UiAlert, UiBasePage, UiButton, UiCard, UiChip, UiField, UiLoadError, UiRadio } from '../../../shared/components'
 import { formatMoney, todayIso } from '../../../shared/utils/format'
 import { listAnimals, type AnimalSummary } from '../../herd'
-import { createVisit, getHealthCatalog } from '../api/healthApi'
+import { createVisit, getHealthCatalog, listVeterinarians } from '../api/healthApi'
 import AnimalPicker from '../components/AnimalPicker.vue'
 import TreatmentEditor from '../components/TreatmentEditor.vue'
+import VetPicker from '../components/VetPicker.vue'
+import { vetPayload } from '../components/vetChoice'
 import { newTreatmentRow, toTreatmentInputs, treatmentError, type TreatmentRow } from '../components/treatments'
 import { eventTypeLabels, eventTypeOptions, typesRequiringTreatment } from '../data/labels'
-import type { HealthEventType, MedicationItem } from '../types/health'
+import type { HealthEventType, MedicationItem, Veterinarian } from '../types/health'
 import '../styles.css'
 
 const router = useRouter()
@@ -22,10 +24,12 @@ const loadError = ref('')
 const ready = ref(false)
 const animals = ref<AnimalSummary[]>([])
 const medications = ref<MedicationItem[]>([])
+const vets = ref<Veterinarian[]>([])
 
 const form = reactive({
   visitDate: today,
-  vetName: '',
+  vetChoice: '',
+  otherVet: '',
   serviceFee: '',
   medicationCost: '',
   notes: '',
@@ -49,9 +53,12 @@ async function load(): Promise<void> {
   loadError.value = ''
   ready.value = false
   try {
-    const [animalPage, catalog] = await Promise.all([listAnimals({ status: 'active', pageSize: 500 }), getHealthCatalog()])
+    const [animalPage, catalog, vetList] = await Promise.all([listAnimals({ status: 'active', pageSize: 500 }), getHealthCatalog(), listVeterinarians()])
     animals.value = animalPage.items
     medications.value = catalog.medications
+    vets.value = vetList
+    // Por omisión, el que más viene; si no vino, se cambia en la lista.
+    if (!form.vetChoice) form.vetChoice = vetList[0] ? String(vetList[0].id) : 'other'
     ready.value = true
   } catch (cause) {
     loadError.value = getApiErrorMessage(cause)
@@ -59,7 +66,9 @@ async function load(): Promise<void> {
 }
 
 function validate(): string {
-  if (!form.visitDate || !form.vetName.trim()) return 'Indica la fecha y el nombre del veterinario.'
+  if (!form.visitDate) return 'Indica la fecha de la visita.'
+  const vet = vetPayload(form.vetChoice, form.otherVet)
+  if (typeof vet === 'string') return vet
   if (form.target === 'none') return ''
   if (form.target === 'animals' && form.selected.length === 0) return 'Elige al menos un animal, o marca «Solo registrar la visita».'
   if (form.target === 'all' && allCount.value === 0) return `No hay ${speciesWord.value}.`
@@ -75,7 +84,7 @@ async function save(): Promise<void> {
   try {
     const visit = await createVisit({
       visitDate: form.visitDate,
-      vetName: form.vetName.trim(),
+      ...(vetPayload(form.vetChoice, form.otherVet) as object),
       serviceFee: Number(form.serviceFee) || 0,
       medicationCost: Number(form.medicationCost) || 0,
       notes: form.notes.trim() || null,
@@ -124,7 +133,7 @@ onMounted(load)
       <UiCard title="Visita">
         <div class="panel-form">
           <UiField v-model="form.visitDate" label="Fecha *" type="date" :max="today" required />
-          <UiField v-model="form.vetName" label="Veterinario *" maxlength="120" placeholder="Ej. MVZ Juan Pérez" required />
+          <VetPicker v-model:choice="form.vetChoice" v-model:other-name="form.otherVet" :vets="vets" />
           <template v-if="can('payments.view')">
             <UiField v-model="form.serviceFee" label="Honorarios ($)" type="number" min="0" step="0.01" inputmode="decimal" />
             <UiField v-model="form.medicationCost" label="Medicamentos ($)" type="number" min="0" step="0.01" inputmode="decimal" />

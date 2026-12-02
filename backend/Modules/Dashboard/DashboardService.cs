@@ -89,7 +89,11 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
 
     private async Task<HealthSection> HealthAsync(CancellationToken cancellationToken)
     {
-        var rows = await db.ActiveWithdrawals.AsNoTracking().ToListAsync(cancellationToken);
+        // Las vacas no se ordeñan: su retiro de leche no cuenta.
+        var rows = (await db.ActiveWithdrawals.AsNoTracking().ToListAsync(cancellationToken))
+            .Select(row => { if (row.SpeciesId == Cattle) row.MilkAllowedFrom = null; return row; })
+            .Where(row => row.MilkAllowedFrom is not null || row.MeatAllowedFrom is not null)
+            .ToList();
         var animals = rows
             .OrderBy(row => new[] { row.MilkAllowedFrom, row.MeatAllowedFrom }.Max())
             .Select(row => new WithdrawalLine(row.AnimalId, row.VisualTag, row.SpeciesId == Cattle ? "Vaca" : "Chiva", row.MilkAllowedFrom, row.MeatAllowedFrom))

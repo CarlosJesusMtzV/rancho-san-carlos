@@ -97,6 +97,32 @@ Después de las cabras de ejemplo, `ejemplo-operacion.sql` llena el resto de los
 
 | Módulo | Qué trae |
 | --- | --- |
+| Sanidad | Medicamentos básicos con su envase (vacunas, repelente pour-on, Bolfo spray, vitaminas ADE y complejo B, ivermectina, oxitetraciclina) y su almacén: compras por envase, envases sacados al corral y terminados. En lo que va del año: vacuna de las vacas dos veces, baño repelente de la nuca a la cadera cada 4 semanas en temporada de mosca, Bolfo en las orejas cada 2 meses y vitaminas; a las cabras, vacuna, vitaminas y Bolfo antes de la temporada de ordeña. Una visita del veterinario al mes. Retiros vigentes: dos vacas y una chiva seca tratadas hace pocos días y un becerro desparasitado. |
+| Matanza | Cabritos machos en 4 jornadas; las canales, vendidas a un restaurante a $350 el kilo (precio supuesto, cámbialo si no es el real), salvo la última. |
+| Hato | Pesaje de los cabritos machos; dos vendidos en pie a $300 el kilo. |
+| Quesería | Unos 2 meses. Leche de cabra comprada todos los días a 4 productores, de 60 a 120 L cada uno, a $11 el litro (cada productor sube o baja con la temporada). Tanda un día sí y otro no con la ordeña y la leche de esos dos días: canasta de 90 a 100 kg en piezas de unos 5 kg (piezas y kilos) y de 11 a 20 panelas de 1 kg. Asadero: de 60 a 75 piezas de medio kilo cada semana. Consumo propio casi nulo (una panela de vez en cuando). |
+| Ventas | Al día siguiente de cada tanda: Tienda 3B (15 a 18 piezas, 75 a 90 kg, a $115 el kilo, por transferencia), tres tiendas chicas (una pieza cuando les toca y asadero, en efectivo), el comprador de panela (8 a 12), encargos de clientes de casa de 1 a 3 canastas (algunos llegaron como pedidos de la página, con folio) y la gente que viene a la casa (canasta por kilo, panelas y asadero). Hoy quedan dos pedidos de la página por confirmar y uno confirmado para mañana. |
+
+Las fechas son relativas al día en que se genera el archivo:
+
+```bash
+python scripts/generar_ejemplo_cabras.py datos-privados/ejemplo-cabras.sql
+```
+
+Se carga igual que el ganado real, después de él:
+
+```powershell
+Get-Content datos-privados/ejemplo-cabras.sql -Raw | docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1
+```
+
+Se detiene sin cambiar nada si ya hay aretes `EJ-` o si ya hay ordeñas en esos 60 días.
+
+## Operación de ejemplo (opcional)
+
+Después de las cabras de ejemplo, `ejemplo-operacion.sql` llena el resto de los módulos con datos **de ejemplo**:
+
+| Módulo | Qué trae |
+| --- | --- |
 | Sanidad | Medicamentos básicos (vacunas, repelente pour-on, Bolfo spray, vitaminas ADE y complejo B, ivermectina, oxitetraciclina). En lo que va del año: vacuna de las vacas dos veces, baño repelente de la nuca a la cadera cada 4 semanas en temporada de mosca, Bolfo en las orejas cada 2 meses y vitaminas; a las cabras, vacuna, vitaminas y Bolfo antes de la temporada de ordeña. Una visita del veterinario al mes (revisiones, desparasitación de cabras, inyecciones a enfermos). |
 | Matanza | Unos 10 cabritos machos en 3 jornadas; las canales, vendidas a un restaurante a $350 el kilo (precio supuesto, cámbialo si no es el real), salvo la última. |
 | Hato | Pesaje de los cabritos machos; dos vendidos en pie a $300 el kilo. |

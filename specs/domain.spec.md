@@ -109,7 +109,9 @@ Quesería, confirmado el 2026-11-13:
 | Canasta y panela | Son el mismo queso y el mismo proceso; solo cambia el molde y la presentación. Una tanda da canasta (kg) y panela (piezas). |
 | Leche por tanda | Cada tanda usa la leche de un solo día; toda la leche se usa en canasta y panela. |
 | Asadero | Se compra hecho a un proveedor; es de leche de vaca. Se registra cada compra (proveedor, piezas, costo) y se revende. En el sitio sigue a la venta, sin decir que es de cabra ni de elaboración propia. |
-| Caducidad | Canasta y panela duran de 7 a 11 días: se sugieren 7 y se permite hasta 11. Asadero: 15 días sugeridos. |
+| Caducidad | No se registra: el queso se vende en pocos días (tanda un día, entrega al siguiente). |
+| Piezas | Canasta: piezas de unos 5 kg, se anotan piezas y kilos. Panela: piezas de 1 kg. Asadero: se compra en piezas de medio kilo. |
+| Pedidos de la página | Hasta 4 kg se aparta para hoy; de 4 a 10 kg el cliente elige fecha (hasta 2 días); más de 10 kg el rancho pone la fecha. Envío solo a Monclova o Frontera con más de 6 kg y costo cotizado. |
 | Inventario | Cada tanda y compra lleva su existencia; se registran mermas, consumo propio y regalos; Ventas descontará lo vendido. |
 
 Matanza de cabritos, confirmado el 2026-11-13:

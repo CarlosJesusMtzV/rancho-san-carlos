@@ -55,7 +55,7 @@ const cheeseText = computed(() => {
   const asa = cheeseLine('QSO-ASA')
   return {
     can: can ? `${number(can.available, 2)} kg` : '—',
-    rest: `${can?.piecesLeft != null ? `${can.piecesLeft} piezas de canasta · ` : ''}panela ${pan ? number(pan.available, 0) : 0} pzas · asadero ${asa ? number(asa.available, 0) : 0} pzas`,
+    rest: `${can?.piecesLeft && can.available >= 2 ? `${can.piecesLeft} ${can.piecesLeft === 1 ? 'pieza' : 'piezas'} de canasta · ` : ''}panela ${pan ? number(pan.available, 0) : 0} pzas · asadero ${asa ? number(asa.available, 0) : 0} pzas`,
   }
 })
 

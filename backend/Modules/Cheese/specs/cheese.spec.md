@@ -18,8 +18,8 @@ Fuera de alcance: insumos de quesería (cuajo, sal), costos de elaboración, ven
 | Q1b | Compra de leche (`milk_purchases`): productor (proveedor), fecha no futura, litros (más de 0 y hasta 20,000) y precio por litro. No baja de lo usado en tandas ni cambia de fecha si ya se usó; no se elimina si una tanda vigente la usa. Código `CL-AAAAMMDD`. | 400 / 404 / 409 / 422 |
 | Q2 | La tanda se elabora el día de su leche o hasta 2 días después, nunca en fecha futura. La fecha de elaboración no cambia después de registrarla (`tg_cheese_batches_check`); la frescura y los litros los garantiza `tg_cheese_batch_milk_check`. | 422 |
 | Q3 | La tanda produce al menos una presentación, sin repetir: canasta en kg (hasta 3 decimales) y panela en piezas enteras. Solo productos de tipo `cheese`. | 400 / 422 |
-| Q4 | Caducidad de la tanda: después de la elaboración y a no más de 11 días. Sugerida: 7 días. | 422 |
-| Q5 | Una compra es solo de queso de reventa (`resale`, hoy `QSO-ASA`), en piezas enteras, con proveedor, costo unitario y caducidad posterior a la compra (sugerida: 15 días). La fecha de compra no es futura. | 400 / 404 / 422 |
+| Q4 | Sin caducidad (migración 13). La canasta puede llevar `pieces` (1 a 1000); un producto por pieza no: «… ya se cuenta en piezas». | 400 |
+| Q5 | Una compra es solo de queso de reventa (`resale`, hoy `QSO-ASA`), en piezas enteras, con proveedor, costo unitario (piezas de medio kilo). La fecha de compra no es futura. | 400 / 404 / 422 |
 | Q6 | Una merma, consumo propio o regalo sale de una tanda (una presentación) o de una compra, y no puede pasar de lo disponible. No se edita: se elimina y se registra de nuevo. | 400 / 404 / 422 |
 | Q7 | Editar una tanda o compra no puede dejar la cantidad por debajo de lo ya consumido (mermas y ventas). Quitar una presentación solo si no se ha consumido nada de ella. | 422 |
 | Q8 | Eliminar una tanda o compra (borrado lógico) solo si no se ha consumido nada; si hubo mermas, se eliminan primero. | 409 |
@@ -61,7 +61,7 @@ Base `/api/cheese`. Errores con el formato común de [`herd.spec.md`](../../Herd
 - `GET /milk-lots`: ordeñas y compras de leche con litros sin usar, de la más reciente a la más antigua. Con `madeOn`, solo las de ese día y hasta 2 días antes; sin él, los últimos 30 días. Con `batchId`, lo que ya usa esa tanda cuenta como disponible (para editarla).
 - Compras de leche: leer con `cheese.read`; registrar y editar con `cheese.purchases`; eliminar con `cheese.delete`.
 - `GET /batches` y `GET /purchases` sin rango: últimos 90 días. `GET /adjustments` sin rango: últimos 90 días.
-- `GET /stock`: por omisión solo lo que tiene existencia; `all=true` incluye lo agotado de los últimos 90 días. Orden: caducidad más próxima primero.
+- `GET /stock`: por omisión solo lo que tiene existencia; `all=true` incluye lo agotado de los últimos 90 días. Orden: entrada más antigua primero.
 
 ### Contratos
 
@@ -87,7 +87,6 @@ StockItem {
 }
 CheeseSummary {
   products: { productId, sku, productName, saleUnit, available }[],
-  expiringSoon: number,   // con existencia y caducidad en 2 días o menos
   expired: number,        // con existencia y ya caducado
   lastBatch: CheeseBatch | null
 }
@@ -113,12 +112,12 @@ Valores por omisión: `madeOn` = fecha de la ordeña; `litersUsed` = total de la
 
 ## Aceptación
 
-1. `GET /milk-lots` lista las ordeñas sin tanda; registrar la tanda de una de ellas con 9.5 kg de canasta y 12 panelas responde 201 con código `QF-AAAAMMDD`, caducidad a 7 días y la ordeña deja de aparecer.
-2. Una segunda tanda de la misma ordeña ya usada completa responde 409; litros mayores al total, caducidad a 12 días o panela con decimales responden 422.
+1. `GET /milk-lots` lista las ordeñas sin tanda; registrar la tanda de una de ellas con 9.5 kg de canasta y 12 panelas responde 201 con código `QF-AAAAMMDD` y la ordeña deja de aparecer.
+2. Una segunda tanda de la misma ordeña ya usada completa responde 409; litros mayores al total o panela con decimales responden 422.
 2b. Una compra de 600 L a $11 da total $6,600 y código `CL-AAAAMMDD`; una tanda con la ordeña del día (30 L) y 500 L comprados suma 530 L; pedir 101 L de la compra cuando quedan 100 responde 422; leche de 5 días antes responde 422; bajar la compra a 400 L o eliminarla mientras la tanda la usa responde 422 / 409.
 3. Una tanda con asadero o sin presentaciones responde 422 o 400.
-4. Registrar una compra de 20 asaderos a $55 da total $1,100, caducidad a 15 días y código `CQ-AAAAMMDD`; una compra de canasta responde 422.
+4. Registrar una compra de 20 asaderos a $55 da total $1,100 y código `CQ-AAAAMMDD`; una compra de canasta responde 422.
 5. Una merma de 3 panelas deja 9 disponibles; una merma mayor a lo disponible responde 422 y no crea nada.
 6. Editar la tanda a 2 panelas (con 3 en merma) responde 422; eliminar la tanda con merma responde 409; tras eliminar la merma, sí se elimina y la ordeña vuelve a estar disponible.
-7. `GET /stock` y `GET /summary` reflejan entradas, mermas y caducidad.
+7. `GET /stock` y `GET /summary` reflejan entradas, mermas y piezas.
 8. En Ordeña, eliminar una ordeña con tanda responde 409 y bajar su total por debajo de lo usado responde 422.

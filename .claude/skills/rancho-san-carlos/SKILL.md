@@ -19,6 +19,9 @@ Antes de editar, leer `AGENTS.md` (raíz), el `AGENTS.md` del área afectada y `
 7. Un animal vendido, sacrificado, muerto o desechado deja de estar `active` y lleva `exit_date`.
 8. Los triggers lanzan SQLSTATE `23514` con mensaje en español: el backend lo devuelve como 422.
 9. No mostrar sellos ni nombres de autoridades (SINIIGA, SENASICA, NOM) sin certificación real.
+10. Becerros y cabritos en venta: solo machos; las hembras se quedan en el hato.
+11. El queso no lleva caducidad. Canasta en piezas y kilos; panela en piezas de 1 kg; asadero en piezas de medio kilo (`products.piece_weight_kg`).
+12. Pedidos de la página: hasta 4 kg se apartan para hoy; de 4 a 10 kg el cliente elige fecha (hasta 2 días); más de 10 kg el rancho pone la fecha. Envío solo a Monclova o Frontera, con más de 6 kg y costo cotizado.
 10. El panel exige sesión. Hay siete roles en dos negocios: ganadería (administrador ganadero, vaquero, supervisor de ordeña) y quesería (administrador de quesería, quesero, vendedor de queso), más el dueño. Los precios los ve cualquiera; los pagos y costos, solo los administradores. El veterinario y el matancero son externos y no tienen cuenta. Matriz en `backend/Modules/Access/specs/access.spec.md`.
 
 Si una petición contradice estas reglas, detenerse y preguntar: es una decisión de producto.

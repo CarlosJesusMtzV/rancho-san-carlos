@@ -117,14 +117,16 @@ Después crea un repositorio vacío en GitHub y sigue las instrucciones de «pus
 
 1. Lee `specs/domain.spec.md`: reglas del negocio y orden de módulos.
 2. El módulo **Hato** ya está hecho: con Docker abre https://localhost:5173/panel/hato, las razas ya vienen cargadas en «Razas y situaciones»; registra los animales. Sin Docker las pantallas cargan pero muestran que no hay conexión con la API.
-3. **Sanidad** también: en https://localhost:5173/panel/sanidad registra primero los medicamentos; la visita del veterinario se registra en un solo formulario junto con lo que atendió. Lo que hace el rancho (vacunas, baños repelentes, Bolfo, vitaminas) se registra como evento.
+3. **Sanidad** también: en https://localhost:5173/panel/sanidad registra primero los medicamentos y su almacén (compras por envase, sacar y «se acabó»); la visita del veterinario se registra en un solo formulario junto con lo que atendió. Lo que hace el rancho (vacunas, baños repelentes, Bolfo, vitaminas) se registra como evento.
 4. **Reproducción** en https://localhost:5173/panel/reproduccion: los partos, con buscador de madre y filtros por especie, raza y fecha. Para elegir al padre, marca antes al macho como «Es semental» en su ficha. Los cabritos machos listos para venta (40 días u 8 kg) están en **Hato → Cabritos para venta**.
 5. **Ordeña** en https://localhost:5173/panel/ordena: una ordeña al día con el total de litros y las cabras ordeñadas. No se pueden marcar las cabras sin parto registrado (cabrillas), las que parieron hace menos de 4 días (calostro) ni las que tienen retiro de leche; las de etapa «Seca» no se marcan solas.
-6. **Quesería** en https://localhost:5173/panel/queseria: compras de leche de cabra a otros productores, tandas de canasta y panela con la ordeña propia y la leche comprada (del día o de hasta 2 días antes), compras de asadero (de proveedor, leche de vaca), mermas y existencias con caducidad.
+6. **Quesería** en https://localhost:5173/panel/queseria: compras de leche de cabra a otros productores, tandas de canasta y panela con la ordeña propia y la leche comprada (del día o de hasta 2 días antes), compras de asadero (de proveedor, leche de vaca), mermas y existencias (sin caducidad; la canasta con piezas y kilos).
 7. **Matanza de cabritos** en https://localhost:5173/panel/matanza: jornadas en rastro o con matancero, peso vivo y en canal de cada cabrito y canales por vender.
 8. **Ventas** en https://localhost:5173/panel/ventas: clientes, ventas en el momento y encargos de queso, ganado en pie y canal por kilo; cobro al entregar y factura opcional.
-9. Siguiente: página pública de trazabilidad con datos reales. Su spec va en `backend/Modules/<Modulo>/specs/` antes del código (flujo en `CONTRIBUTING.md`).
-10. Coloca las fotos en `frontend/public/img/` con los nombres de `frontend/src/modules/landing/specs/landing.spec.md`.
+9. **Pedidos de la página** en https://localhost:5173/panel/ventas/pedidos-web: los clientes piden queso desde el sitio y reciben un folio; aquí se confirman (fecha y costo de envío), y al entregar se marcan como «Se dejó aquí» o «Se envió».
+10. **Panel** en https://localhost:5173/panel: tablero con animales, machos para venta, cremería, ventas pendientes, retiros y gráficas por día, semana o mes.
+11. Siguiente: página pública de trazabilidad con datos reales. Su spec va en `backend/Modules/<Modulo>/specs/` antes del código (flujo en `CONTRIBUTING.md`).
+12. Coloca las fotos en `frontend/public/img/` con los nombres de `frontend/src/modules/landing/specs/landing.spec.md`.
 
 ## Problemas comunes
 

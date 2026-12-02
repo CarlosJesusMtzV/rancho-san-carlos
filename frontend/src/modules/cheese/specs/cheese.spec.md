@@ -6,7 +6,7 @@ Pantallas del módulo Quesería como rutas hijas de `/panel`. Consumen la API de
 
 | Ruta | Vista | Propósito |
 | --- | --- | --- |
-| `/panel/queseria` | `CheeseOverviewView` | Existencias por producto, avisos de caducidad, tabla de existencias y registro de mermas |
+| `/panel/queseria` | `CheeseOverviewView` | Existencias por producto (canasta con piezas que quedan), tabla de existencias y registro de mermas |
 | `/panel/queseria/tandas/nueva` | `CheeseBatchFormView` | Registrar una tanda de canasta y panela con ordeñas propias y leche comprada (`?fecha=` preselecciona el día) |
 | `/panel/queseria/tandas/:id` | `CheeseBatchFormView` | Editar o eliminar una tanda |
 | `/panel/queseria/compras/nueva` | `CheesePurchaseFormView` | Registrar una compra de asadero |
@@ -17,15 +17,14 @@ Pantallas del módulo Quesería como rutas hijas de `/panel`. Consumen la API de
 
 ## Flujos
 
-1. **Tanda.** Primero la fecha de elaboración (hoy por omisión). Se listan las ordeñas y compras de leche de ese día y de hasta 2 días antes con litros sin usar; todas vienen marcadas con lo que queda y se puede desmarcar o cambiar los litros. Se muestra el total y cuánto es propio y comprado. Caducidad a 7 días (máximo 11). Se capturan kg de canasta y piezas de panela (al menos una). Sin leche disponible, se enlaza a Ordeña y a Comprar leche. Al editar, la fecha no cambia.
-2. **Compra de asadero.** Proveedor (lista, con alta rápida por nombre y teléfono), fecha, piezas, costo por pieza y caducidad sugerida a 15 días. Muestra el total antes de guardar. El texto aclara que el asadero es de leche de vaca y de proveedor.
+1. **Tanda.** Primero la fecha de elaboración (hoy por omisión). Se listan las ordeñas y compras de leche de ese día y de hasta 2 días antes con litros sin usar; todas vienen marcadas con lo que queda y se puede desmarcar o cambiar los litros. Se muestra el total y cuánto es propio y comprado. Sin caducidad. Se capturan piezas y kg en total de canasta (con el promedio por pieza) y piezas de panela de 1 kg (al menos una). Sin leche disponible, se enlaza a Ordeña y a Comprar leche. Al editar, la fecha no cambia.
+2. **Compra de asadero.** Proveedor (lista, con alta rápida por nombre y teléfono), fecha, piezas de medio kilo y costo por pieza. Muestra el total y los kilos antes de guardar. El texto aclara que el asadero es de leche de vaca y de proveedor.
 3. **Merma.** Desde la fila de existencias: motivo (merma, consumo propio o regalo), cantidad (no mayor a lo disponible), fecha y notas.
 4. **Editar y eliminar.** El formulario de tanda o compra muestra lo consumido; eliminar pide confirmación y el error de la API explica por qué no se puede.
 
 ## Reglas de interfaz
 
 - Canasta en kg con hasta 3 decimales; panela y asadero en piezas.
-- Caducidad: «caduca hoy», «caduca en N días», «caducó hace N días»; aviso con color y texto cuando faltan 2 días o menos, y peligro si ya caducó.
 - El asadero se identifica siempre como «de proveedor» para no confundirlo con el queso propio.
 
 ## Aceptación

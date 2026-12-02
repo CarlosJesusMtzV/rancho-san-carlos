@@ -59,6 +59,8 @@ Reglas derivadas:
 
 - Sin `payments.view`, las visitas del veterinario y las matanzas se responden sin importes (`null`) y los importes enviados se ignoran: al crear quedan en 0 o vacíos, al editar se conservan.
 - Ver pedidos requiere `sales.cheese` o `sales.livestock`. Crear, editar, entregar o cancelar un pedido exige el permiso de **cada** tipo de renglón que lleva: queso → `sales.cheese`; ganado en pie o canal → `sales.livestock`. `GET /sales/available` solo lista lo que el usuario puede vender.
+- La bandeja de pedidos de la página (`/api/web-orders`) pide `sales.cheese`; los endpoints `/api/public/cheese-orders` no piden sesión y limitan envíos por IP.
+- El tablero (`/api/dashboard`) solo pide sesión: cada sección sale vacía si el rol no tiene su permiso de lectura (hato, quesería, ventas, sanidad, ordeña, reproducción); el dinero del mes solo con `payments.view`.
 - Quien vende registra el cobro al entregar; eso no requiere `payments.view`.
 
 ## Reglas de cuentas

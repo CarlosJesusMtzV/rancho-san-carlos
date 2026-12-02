@@ -4,7 +4,7 @@
 
 Contrato del esquema PostgreSQL definido en [`database.sql`](../database.sql). Parte del diseño original `BDPRY.sql` (50 tablas, sintaxis de SQL Server exportada de un diagrama) y lo corrige para PostgreSQL 15 y las convenciones del template.
 
-- 48 tablas, 8 vistas y 12 triggers de reglas sanitarias, de quesería, de matanza y de ventas, todo en `snake_case` e inglés.
+- 50 tablas, 9 vistas y 13 triggers de reglas sanitarias, de quesería, de matanza y de ventas, todo en `snake_case` e inglés.
 - Solo ganado bovino y caprino; reglas de dominio en [`domain.spec.md`](domain.spec.md).
 - Se ejecuta al inicializar un volumen nuevo. No migra bases existentes.
 
@@ -49,8 +49,8 @@ Se conservan en todas las tablas, renombradas:
 | `Parto` | `birth_events` | Padre opcional (`sire_id`); cuenta crías vivas y muertas al nacer. Sin empadre ni diagnóstico de preñez (quitados en la migración 11). |
 | `Cria` | `animals` (`birth_event_id`, `birth_weight_kg`) | Fusionada: era 1 a 1 con Animal. |
 | `TipoInsumo` | `supply_types` | `category` con valores controlados. Catálogo inicial: Medicamento, Vacuna, Desparasitante. |
-| `Insumo` | `supplies` | Agrega días de retiro sugeridos para leche y carne. Los medicamentos no llevan existencias. |
-| `InventarioInsumo` | `supply_stock` | Agrega `batch_number`. |
+| `Insumo` | `supplies` | Agrega días de retiro sugeridos para leche y carne y `package_description` (envase). |
+| `InventarioInsumo` | `supply_movements`, `v_supply_stock` | Almacén por envase (migración 13): compra, sacar al lugar de trabajo, se acabó y ajustes; `v_supply_stock` da guardados y en uso. Un trigger impide sacar o terminar más de lo que hay. |
 | `Dieta` | `diets` |  |
 | `RegistroAlimentacion` | `feeding_records` |  |
 | `EventoSanitario` | `health_events` | `event_type` con valores controlados (vacuna, desparasitación o baño, vitaminas, enfermedad, lesión, revisión, otro); `id_empleado_vet` se sustituye por la visita opcional `vet_visit_id`. |
@@ -58,8 +58,8 @@ Se conservan en todas las tablas, renombradas:
 | `Tratamiento` | `treatments` | `periodo_retiro_dias` se divide en retiro de leche y de carne. |
 | `PruebaLaboratorio` | — | Se quitó `lab_tests` en la migración 12: el laboratorio lo maneja el veterinario. |
 | `TipoProducto` | `product_types` | `kind`: queso propio, queso de reventa, ganado en pie o canal. |
-| `ProductoTerminado` | `products` | Agrega `sale_unit`; precio vacío para ganado cotizado. `species_id` es la especie de origen: el asadero (reventa) es de leche de vaca. |
-| `InventarioProducto` | `cheese_batches`, `cheese_batch_milk`, `cheese_batch_outputs`, `cheese_purchases`, `cheese_stock_adjustments`, `v_cheese_stock` | Tanda de canasta y panela con su leche en `cheese_batch_milk` (ordeñas propias y compras de leche, con litros); compras de asadero de proveedor; mermas, consumo propio y regalos. La existencia se calcula en `v_cheese_stock` (entró − mermas − vendido), no se guarda. |
+| `ProductoTerminado` | `products` | Agrega `sale_unit` y `piece_weight_kg` (panela 1 kg, asadero 0.5 kg); precio vacío para ganado cotizado. `species_id` es la especie de origen: el asadero (reventa) es de leche de vaca. |
+| `InventarioProducto` | `cheese_batches`, `cheese_batch_milk`, `cheese_batch_outputs`, `cheese_purchases`, `cheese_stock_adjustments`, `v_cheese_stock` | Tanda de canasta y panela con su leche en `cheese_batch_milk` (ordeñas propias y compras de leche, con litros); compras de asadero de proveedor; mermas, consumo propio y regalos. Sin caducidad (migración 13); la canasta guarda sus piezas (`cheese_batch_outputs.pieces`). La existencia se calcula en `v_cheese_stock` (entró − mermas − vendido), no se guarda. |
 | `ProduccionLeche` | `milk_records` | Cabras ordeñadas en cada ordeña; sin litros por cabra (se mide el total del día). Una cabra por ordeña. |
 | — (nueva) | `milk_lots` | Ordeña del día: un lote por fecha con el total de litros; eslabón de la trazabilidad del queso. |
 | — (nueva) | `milk_purchases` | Leche de cabra comprada a otros productores (proveedor, litros, precio por litro), código `CL-AAAAMMDD`. |
@@ -74,6 +74,7 @@ Se conservan en todas las tablas, renombradas:
 | `Capacitacion` | `training_records` |  |
 | `TipoCliente` | `customer_types` |  |
 | `Cliente` | `customers` | RFC opcional (público en general). |
+| — (nueva) | `web_orders`, `web_order_items` | Pedidos de queso desde la página con folio `SC-AAMMDD-NNN`: recibido, confirmado (con fecha y costo de envío), concluido (se dejó aquí o se envió, con su venta en `orders`), rechazado o cancelado. |
 | `Pedido` | `orders` | Venta en el momento (`delivered`) o encargo (`confirmed`) que aparta lo vendido; entrega en rancho o a domicilio; `total_pedido` se calcula en `v_order_totals`. |
 | `DetallePedido` | `order_items` | Cantidad decimal; enlaza presentación de tanda, compra de reventa, animal vivo o canal. Ganado y canal por kilo (cantidad = kg). `pieces`: piezas de queso pesadas en un renglón por kilo. |
 | `Factura` | `invoices` | Opcional, una por pedido; folio fiscal único; valida total = subtotal + impuestos. Sin estado de pago. |
@@ -95,7 +96,8 @@ El backend no escribe SQL crudo; mapea estas vistas como entidades sin llave en 
 | --- | --- |
 | `v_animal_profiles` | Ficha del animal con especie, raza, lote y último peso |
 | `v_active_withdrawals` | Animales con retiro vigente y primer día permitido para leche (`milk_allowed_from`) o carne (`meat_allowed_from`) |
-| `v_calf_sale_candidates` | Becerros sin vender con edad, último peso y si alcanzaron la meta de 8 meses o 150 kg |
+| `v_calf_sale_candidates` | Becerros machos sin vender con edad, último peso y si alcanzaron la meta de 8 meses o 150 kg |
+| `v_supply_stock` | Envases de cada medicamento guardados en almacén y en uso, y última compra |
 | `v_kid_sale_candidates` | Cabritos machos (no sementales) de menos de 6 meses sin vender, con edad en días, último peso (o al nacer) y si están listos: 40 días u 8 kg pesados |
 | `v_cheese_batch_traceability` | Trazabilidad pública de una tanda de queso hasta su leche, por presentación: ordeñas propias (códigos, cabras) y litros propios y comprados |
 | `v_cheese_stock` | Existencia por presentación de tanda o compra: entró, mermas, vendido (pedidos confirmados o entregados) y disponible |
@@ -145,6 +147,7 @@ Solo catálogos: 2 especies, 3 tipos de insumo (Medicamento, Vacuna, Desparasita
 | 10 | `2026-11-30-10-nombre-senas-razas.sql` | `animals.name` y `animals.markings`; razas bovinas Charolais, Beefmaster, Angus y Cruza (sin duplicar). No borra datos |
 | 11 | `2026-11-30-11-sin-empadre-sementales.sql` | `animals.is_sire`; `birth_events.sire_id` (copiado del empadre); quita `breeding_seasons`, `breeding_events` y `pregnancy_checks` con sus datos |
 | 12 | `2026-12-01-12-leche-comprada-piezas.sql` | `milk_purchases` y `cheese_batch_milk` (las tandas pasan su ordeña ahí y se quita `cheese_batches.milk_lot_id`); `order_items.pieces`; `v_kid_sale_candidates`; tipo de evento `vitamins`; quita `lab_tests` (se detiene si tiene datos) |
+| 13 | `2026-12-01-13-sin-caducidad-almacen-pedidos-web.sql` | Quita la caducidad de tandas y compras de queso; `cheese_batch_outputs.pieces`, `products.piece_weight_kg`; almacén de medicamentos `supply_movements` y `v_supply_stock` en lugar de `supply_stock` (se detiene si tiene datos); `web_orders` y `web_order_items`; `v_calf_sale_candidates` solo machos |
 
 Comprobado para cada script: aplicarlo sobre una base creada con el esquema anterior deja el mismo esquema que el `database.sql` correspondiente (comparación con `pg_dump -s`).
 
@@ -162,7 +165,7 @@ Mapeadas: `species`, `breeds`, `animal_lots`, `animals`, `weight_records` y la v
 Verificado en PostgreSQL 16 local el 2026-11-10 (la imagen del proyecto usa PostgreSQL 15; falta repetirlo con Docker):
 
 1. El script completo corre en una transacción sin errores.
-2. 48 tablas, 8 vistas, 12 triggers, 0 identificadores con mayúsculas.
+2. 50 tablas, 9 vistas, 13 triggers, 0 identificadores con mayúsculas.
 3. Ordeña de cabra aceptada; ordeña de bovino, de macho o de cabra con retiro rechazada; aceptada al terminar el retiro.
 4. Matanza de bovino, de cabrito con retiro o con canal mayor que el peso vivo rechazada; aceptada tras el retiro.
 5. Raza o lote de otra especie y tercera especie rechazados.

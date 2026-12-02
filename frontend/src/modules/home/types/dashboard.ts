@@ -25,7 +25,7 @@ export interface DashboardSummary {
   milking: { lastDay: string | null; lastDayLiters: number; lastDayGoats: number; purchasedLastDay: number; weekAverage: number } | null
 }
 
-export type ChartGroup = 'day' | 'week' | 'month'
+export type ChartGroup = 'day' | 'week' | 'month' | 'year'
 
 export interface ChartSeries { key: string; label: string; values: number[] }
 
@@ -50,4 +50,6 @@ export interface DashboardCharts {
   cheeseSold: ChartSeries[] | null
   asadero: ChartSeries[] | null
   stores: StoreConsumption[] | null
+  /** Piezas producidas: canasta (anotadas) y panela (1 kg cada una). */
+  batchPieces: ChartSeries[] | null
 }

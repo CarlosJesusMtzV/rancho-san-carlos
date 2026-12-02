@@ -7,6 +7,7 @@ import { can } from '../../../shared/auth/session'
 import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard, UiDialog, UiField, UiLoadError, UiMetric, UiTable, UiToast, UiToggle } from '../../../shared/components'
 import { formatDate, todayIso } from '../../../shared/utils/format'
 import { createAdjustment, getSummary, listStock } from '../api/cheeseApi'
+import ProductionCharts from '../components/ProductionCharts.vue'
 import { formatQuantity, reasonOptions, unitLabel } from '../data/labels'
 import type { AdjustmentReason, CheeseSummary, StockItem } from '../types/cheese'
 
@@ -129,6 +130,7 @@ onMounted(async () => {
         </UiCard>
       </div>
 
+      <ProductionCharts />
       <UiCard title="Existencias" :description="showAll ? 'Incluye lo agotado de los últimos 90 días.' : 'Solo lo que queda, de lo más viejo a lo más nuevo.'">
         <div class="panel-filters">
           <UiToggle :model-value="showAll" label="Mostrar agotados" @update:model-value="toggleAll" />

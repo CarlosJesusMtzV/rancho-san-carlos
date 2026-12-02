@@ -1,3 +1,3 @@
 export { homeRoutes } from './routes'
 export { getCharts } from './api/dashboardApi'
-export type { DashboardCharts } from './types/dashboard'
+export type { ChartGroup, DashboardCharts } from './types/dashboard'

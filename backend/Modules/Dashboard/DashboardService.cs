@@ -69,7 +69,7 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
         {
             var entries = stock.Where(item => item.Sku == product.Sku).ToList();
             long? pieces = product.SaleUnit == Product.UnitKg && entries.Any(item => item.PiecesIn is not null)
-                ? entries.Where(item => item.PiecesIn is not null).Sum(item => Math.Max(0, item.PiecesIn!.Value - item.PiecesSold))
+                ? entries.Sum(item => (long)(Cheese.CheeseService.PiecesLeft(item) ?? 0))
                 : null;
             return new CheeseStockLine(product.Sku, product.Name, product.SaleUnit, entries.Sum(item => item.Available), pieces);
         }).ToList();
@@ -153,8 +153,11 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
                 var first = new DateOnly(today.Year, today.Month, 1);
                 for (var i = 11; i >= 0; i--) starts.Add(first.AddMonths(-i));
                 break;
+            case "year":
+                for (var i = 4; i >= 0; i--) starts.Add(new DateOnly(today.Year - i, 1, 1));
+                break;
             default:
-                throw ApiException.BadRequest("Agrupa por día, semana o mes.");
+                throw ApiException.BadRequest("Agrupa por día, semana, mes o año.");
         }
 
         return new Buckets(group ?? "week", starts, starts[0], today);
@@ -164,6 +167,7 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
     {
         "day" => start.ToString("dd/MM", Mx),
         "week" => start.ToString("dd/MM", Mx),
+        "year" => start.Year.ToString(Mx),
         _ => Mx.TextInfo.ToTitleCase(start.ToString("MMM yy", Mx).Replace(".", "")),
     };
 
@@ -211,7 +215,7 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
             milking = [Series(buckets, "own", "Litros de ordeña propia", lots, lot => lot.CollectionDate, lot => lot.TotalLiters)];
         }
 
-        List<ChartSeries>? purchases = null, batches = null, cheeseSold = null, asadero = null;
+        List<ChartSeries>? purchases = null, batches = null, batchPieces = null, cheeseSold = null, asadero = null;
         List<StoreConsumption>? stores = null;
         if (Want("cheese") && user.Has(Permissions.CheeseRead))
         {
@@ -223,12 +227,18 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
                 .ToList();
 
             var outputs = await db.CheeseBatchOutputs.AsNoTracking().Where(output => output.CheeseBatch.MadeOn >= from && output.CheeseBatch.MadeOn <= today)
-                .Select(output => new { output.CheeseBatch.MadeOn, output.Product.Sku, output.Quantity, output.Product.SaleUnit, output.Product.PieceWeightKg })
+                .Select(output => new { output.CheeseBatch.MadeOn, output.Product.Sku, output.Quantity, output.Pieces, output.Product.SaleUnit, output.Product.PieceWeightKg })
                 .ToListAsync(cancellationToken);
             batches =
             [
                 Series(buckets, "QSO-CAN", "Canasta (kg)", outputs.Where(row => row.Sku == "QSO-CAN"), row => row.MadeOn, row => row.Quantity),
                 Series(buckets, "QSO-PAN", "Panela (kg)", outputs.Where(row => row.Sku == "QSO-PAN"), row => row.MadeOn, row => row.Quantity * (row.PieceWeightKg ?? 1)),
+            ];
+            // Piezas: canasta (las que se anotaron) y panela (cada pieza es 1 kg).
+            batchPieces =
+            [
+                Series(buckets, "QSO-CAN", "Canasta (piezas)", outputs.Where(row => row.Sku == "QSO-CAN"), row => row.MadeOn, row => row.Pieces ?? 0),
+                Series(buckets, "QSO-PAN", "Panela (piezas)", outputs.Where(row => row.Sku == "QSO-PAN"), row => row.MadeOn, row => row.Quantity),
             ];
 
             if (user.Has(Permissions.SalesCheese))
@@ -283,6 +293,6 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
         }
 
         return new DashboardCharts(buckets.Group, buckets.Starts, buckets.Starts.Select(start => Label(buckets.Group, start)).ToList(),
-            births, milking, purchases, batches, cheeseSold, asadero, stores);
+            births, milking, purchases, batches, cheeseSold, asadero, stores, batchPieces);
     }
 }

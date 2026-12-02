@@ -9,7 +9,7 @@ Ruta `/panel`. Cada quien ve solo las secciones de su rol (la API manda `null` e
    en «Ver más indicadores» (ventas pendientes, retiros activos, última ordeña y vendido en el mes, este solo con
    `payments.view`). El navegador recuerda si se dejaron abiertos.
 3. **Hato y retiros** (se abre y se cierra; cerrado de inicio): animales por etapa con barra de proporción y retiros activos.
-4. **Gráficas** con un selector arriba (por día, semana o mes), en secciones que se abren y cierran (`UiCollapse`) y que
+4. **Gráficas** con un selector arriba (por día, semana, mes o año), en secciones que se abren y cierran (`UiCollapse`) y que
    muestran su resumen aun cerradas: «Ganado y ordeña» (partos y ordeña propia; abierta de inicio), «Leche y quesería»
    (leche comprada por productor, tandas, consumo vendido y asadero comprado contra vendido) y «Consumo de canasta por
    tienda» (tabla con entregas, piezas, kilos, kg por pieza y por entrega, y su gráfica). Cada sección recuerda si quedó abierta.

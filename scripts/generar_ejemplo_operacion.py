@@ -13,6 +13,9 @@ Sanidad, en lo que va del año, para los animales que estaban en el hato en cada
 - Una visita del veterinario al mes (casi siempre el MVZ Salinas; cuando no puede, la MVZ Treviño o el MVZ Garza):
   revisión, desparasitación de cabras e inyecciones a enfermos.
 
+Pesos y situación de ejemplo para lo que viene vacío: pesaje reciente según especie, sexo y edad; vaca sin cría
+en «Libre en agostadero», con cría en «Encerrada con becerro» y becerros machos para venta en «Corral de engorda».
+
 Retiros activos: dos vacas y una chiva seca tratadas con oxitetraciclina hace pocos días y un becerro
 desparasitado con ivermectina, para ver los retiros vigentes en el tablero y en la ordeña.
 Almacén de medicamentos: compras por envase, envases sacados al lugar de trabajo y envases terminados.
@@ -144,6 +147,52 @@ def eligible(species: int, day: dt.date, extra: str = '') -> str:
             f"AND (a.birth_date IS NULL OR a.birth_date <= {q(day)}) "
             f"AND (a.exit_date IS NULL OR a.exit_date >= {q(day)}) "
             f"AND coalesce(a.production_stage, '') <> 'kid' {extra}")
+
+
+def fill_sql(today: dt.date) -> list[str]:
+    """Datos de ejemplo para lo que viene vacío: pesos y situación de los animales activos.
+
+    - Peso: a quien no tiene ningún pesaje se le pone uno reciente según especie, sexo y edad (nota «Peso de ejemplo»);
+      a las crías sin peso al nacer, uno normal (becerro 30–38 kg, cabrito 2.8–3.8 kg).
+    - Situación: vaca sin cría al pie → «Libre en agostadero»; con cría de menos de 8 meses → «Encerrada con becerro»;
+      becerros machos para venta → «Corral de engorda». Las de «Cuidado especial» no se mueven.
+      Cabras sin situación: con cabrito de menos de 4 meses → «Con crías»; las demás → «Sin crías».
+    """
+    # Número pseudoaleatorio fijo por animal, de 0 a 1, para que cada carga dé los mismos pesos.
+    r = "((('x' || substr(md5(a.id::text || '{salt}'), 1, 8))::bit(32)::bigint % 1000) / 1000.0)"
+    months = f"((date_part('year', age({q(today)}::date, a.birth_date)) * 12 + date_part('month', age({q(today)}::date, a.birth_date))))"
+    days = f"({q(today)}::date - a.birth_date)"
+    weigh_day = q(today - dt.timedelta(days=6))
+    cattle = (f"CASE WHEN a.birth_date IS NOT NULL AND {months} < 18 THEN 34 + {months} * 16 * (0.9 + 0.2 * {r.format(salt='w')})"
+              f" WHEN a.sex = 'M' AND a.is_sire THEN 640 + 160 * {r.format(salt='w')}"
+              f" WHEN a.sex = 'M' THEN 470 + 90 * {r.format(salt='w')}"
+              f" ELSE 390 + 110 * {r.format(salt='w')} END")
+    goats = (f"CASE WHEN a.birth_date IS NOT NULL AND {days} < 180 THEN coalesce(a.birth_weight_kg, 3.2) + {days} * 0.13 * (0.9 + 0.2 * {r.format(salt='w')})"
+             f" WHEN a.birth_date IS NOT NULL AND {days} < 365 THEN 24 + 10 * {r.format(salt='w')}"
+             f" WHEN a.sex = 'M' THEN 58 + 18 * {r.format(salt='w')}"
+             f" ELSE 40 + 15 * {r.format(salt='w')} END")
+    active = "a.deleted_at IS NULL AND a.lifecycle_status = 'active'"
+    lot = lambda code: f"(SELECT id FROM animal_lots WHERE code = {q(code)})"
+    calf_with = lambda species, max_days: (f"EXISTS (SELECT 1 FROM animals c WHERE c.dam_id = a.id AND c.deleted_at IS NULL AND c.lifecycle_status = 'active'"
+                                          f" AND c.birth_date > {q(today - dt.timedelta(days=max_days))})")
+    return [
+        '-- Datos de ejemplo para lo vacío: peso al nacer, pesaje reciente y situación de los animales activos.',
+        f"UPDATE animals a SET birth_weight_kg = round((CASE a.species_id WHEN 1 THEN 30 + 8 * {r.format(salt='n')} ELSE 2.8 + {r.format(salt='n')} END)::numeric, 1)"
+        f" WHERE {active} AND a.birth_weight_kg IS NULL AND a.birth_event_id IS NOT NULL;",
+        'INSERT INTO weight_records (animal_id, weighed_on, weight_kg, notes)'
+        f" SELECT a.id, greatest({weigh_day}::date, coalesce(a.birth_date, {weigh_day}::date)), round((CASE a.species_id WHEN 1 THEN {cattle} ELSE {goats} END)::numeric, 1), 'Peso de ejemplo'"
+        f" FROM animals a WHERE {active} AND NOT EXISTS (SELECT 1 FROM weight_records w WHERE w.animal_id = a.id AND w.deleted_at IS NULL);",
+        f"UPDATE animals a SET lot_id = CASE WHEN {calf_with(1, 240)} THEN {lot('BOV-BECERRO')} ELSE {lot('BOV-AGOSTADERO')} END"
+        f" WHERE {active} AND a.species_id = 1 AND a.sex = 'F' AND (a.birth_date IS NULL OR a.birth_date <= {q(today - dt.timedelta(days=540))})"
+        f" AND a.lot_id IS DISTINCT FROM {lot('BOV-CUIDADO')};",
+        f"UPDATE animals a SET lot_id = {lot('BOV-ENGORDA')} FROM v_calf_sale_candidates v"
+        f" WHERE v.animal_id = a.id AND a.lot_id IS DISTINCT FROM {lot('BOV-CUIDADO')};",
+        f"UPDATE animals a SET lot_id = {lot('BOV-AGOSTADERO')} WHERE {active} AND a.species_id = 1 AND a.lot_id IS NULL;",
+        f"UPDATE animals a SET lot_id = CASE WHEN a.sex = 'F' AND {calf_with(2, 120)} THEN {lot('CAB-CRIAS')}"
+        f" WHEN a.birth_date > {q(today - dt.timedelta(days=120))} THEN {lot('CAB-CRIAS')} ELSE {lot('CAB-SIN-CRIAS')} END"
+        f" WHERE {active} AND a.species_id = 2 AND a.lot_id IS NULL;",
+        '',
+    ]
 
 
 def health_sql(today: dt.date) -> list[str]:
@@ -409,35 +458,53 @@ def write_sql(path: str, today: dt.date) -> str:
                 totals['asadero_out'] += take
         return items
 
-    lines.append('-- Tandas un día sí y otro no, y entregas al día siguiente.')
+    lines.append('-- Tandas un día sí y otro no (de 110 a 127 kg), y entregas al día siguiente.')
     cheese_days = [d for d in days if (today - d).days % 2 == 1 and (d - dt.timedelta(days=1)) in own_milk]
     web_count: dict[dt.date, int] = {}
+    # Mostrador de la casa: piezas de canasta (kg que quedan) y panelas que quedan, de la tanda más vieja a la más nueva.
+    counter_can: list[list] = []
+    counter_pan: list[list] = []
+
+    def take(pool: list[list], sku: str, wanted: float, price: float) -> list[tuple]:
+        items = []
+        for entry in pool:
+            if wanted <= 0.001:
+                break
+            amount = round(min(wanted, entry[1]), 2)
+            if amount > 0:
+                items.append(('cheese', entry[0], sku, amount, price, None))
+                entry[1] = round(entry[1] - amount, 2)
+                wanted = round(wanted - amount, 2)
+        pool[:] = [entry for entry in pool if entry[1] > 0.001]
+        return items
+
     for made in cheese_days:
         deliver = made + dt.timedelta(days=1)
         for day in sorted(d for d in asadero_days if d <= made):
             buy_asadero(day)
             asadero_days.discard(day)
-        piece = lambda: round(rng.uniform(4.7, 5.4), 2)
-        n3b = rng.randint(15, 18)
-        pieces_3b = [piece() for _ in range(n3b)]
-        while sum(pieces_3b) > 90:
-            pieces_3b[pieces_3b.index(max(pieces_3b))] -= 0.3
-        while sum(pieces_3b) < 75:
-            pieces_3b[pieces_3b.index(min(pieces_3b))] += 0.3
-        pieces_3b = [round(p, 2) for p in pieces_3b]
-        shop_pieces = {shop: piece() for shop in SHOPS if rng.random() < 0.6}
+        # Piezas de canasta de 4.7 a 5.2 kg; panela de 1 kg (unas 20). Total de la tanda: 110 a 127 kg.
+        target = rng.uniform(110, 127)
+        panelas = rng.choice([19, 20, 20, 20, 21, 22])
+        canasta_pieces: list[float] = []
+        while sum(canasta_pieces) < target - panelas - 2.4:
+            canasta_pieces.append(round(rng.uniform(4.7, 5.2), 2))
+        rng.shuffle(canasta_pieces)
+        # Reparto: 14 a la tienda grande (3B), una a cada tienda chica y el resto al mostrador de la casa.
+        n3b = min(rng.choice([13, 14, 14, 14, 15]), len(canasta_pieces) - 5)
+        pieces_3b = canasta_pieces[:n3b]
+        shop_pieces = dict(zip(SHOPS, canasta_pieces[n3b:n3b + len(SHOPS)]))
+        home_pieces = canasta_pieces[n3b + len(SHOPS):]
         encargo = None
-        if rng.random() < 0.45:
+        if rng.random() < 0.35 and len(home_pieces) >= 3:
             web = rng.random() < 0.4
-            customer = rng.choice(WEB_CUSTOMERS if web else HABITUAL)
-            encargo = (customer, [piece() for _ in range(rng.randint(1, 3))], web)
-        home_pieces = [round(rng.uniform(4.2, 5.2), 2) for _ in range(rng.choice([1, 2]))]
-        canasta_pieces = pieces_3b + list(shop_pieces.values()) + (encargo[1] if encargo else []) + home_pieces
+            count = rng.choice([1, 1, 2])
+            encargo = (rng.choice(WEB_CUSTOMERS if web else HABITUAL), home_pieces[:count], web)
+            home_pieces = home_pieces[count:]
         canasta = round(sum(canasta_pieces), 2)
-        panela_buyer = rng.randint(8, 12)
-        panela_home = rng.randint(4, 7)
-        own_panela = 1 if rng.random() < 0.15 else 0
-        panelas = panela_buyer + panela_home + own_panela
+        panela_buyer = rng.choice([9, 10, 10, 10, 11])
+        own_panela = 1 if rng.random() < 0.1 else 0
+        panela_home = panelas - panela_buyer - own_panela
         own = round(own_milk[made - dt.timedelta(days=1)] + own_milk[made], 2)
         bought = bought_by_day[made - dt.timedelta(days=1)] + bought_by_day[made]
         code = f'QF-{made:%Y%m%d}'
@@ -454,15 +521,15 @@ def write_sql(path: str, today: dt.date) -> str:
         totals['batches'] += 1
         totals['kg'] += canasta + panelas
         totals['pieces'] += len(canasta_pieces)
+        counter_can.append([code, round(sum(home_pieces), 2)])
+        counter_pan.append([code, panela_home])
         if deliver > today:
             lines += ['END', '$$;', '']
             continue
         sales = [('Tienda 3B', [('cheese', code, 'QSO-CAN', round(sum(pieces_3b), 2), CHEESE_PRICE_STORE, len(pieces_3b))], 'transfer', True,
                   f'{len(pieces_3b)} piezas pesadas al entregar', None)]
         for shop in SHOPS:
-            items = []
-            if shop in shop_pieces:
-                items.append(('cheese', code, 'QSO-CAN', shop_pieces[shop], CHEESE_PRICE_STORE, 1))
+            items = [('cheese', code, 'QSO-CAN', shop_pieces[shop], CHEESE_PRICE_STORE, 1)] if shop in shop_pieces else []
             items += take_asadero(rng.randint(3, 6))
             if items:
                 sales.append((shop, items, 'cash', True, None, None))
@@ -478,33 +545,34 @@ def write_sql(path: str, today: dt.date) -> str:
                 web_count[made] = web_count.get(made, 0) + 1
                 kg = round(sum(encargo[1]), 2)
                 folio = f'SC-{made:%y%m%d}-{web_count[made]:03d}'
-                lines += ['    INSERT INTO web_orders (folio, customer_name, phone, delivery_type, total_kg, web_status, scheduled_date, handoff, customer_notes, customer_id, order_id, created_at)'
-                          f" SELECT {q(folio)}, legal_name, phone, 'pickup', {kg}, 'completed', {q(deliver)}, 'pickup', {q(f'{len(encargo[1])} × rueda de 5 kg')}, id, v_order, {q(f'{made} 10:{rng.randint(10, 59)}:00')}::timestamptz"
+                lines += ['    INSERT INTO web_orders (folio, customer_name, phone, delivery_type, total_kg, web_status, scheduled_date, handoff, customer_id, order_id, created_at)'
+                          f" SELECT {q(folio)}, legal_name, phone, 'pickup', {kg}, 'completed', {q(deliver)}, 'pickup', id, v_order, {q(f'{made} 10:{rng.randint(10, 59)}:00')}::timestamptz"
                           f' FROM customers WHERE legal_name = {q(customer)} RETURNING id INTO v_order;',
-                          "    INSERT INTO web_order_items (web_order_id, product_id, quantity) SELECT v_order, id, " + f"{kg} FROM products WHERE sku = 'QSO-CAN';"]
+                          "    INSERT INTO web_order_items (web_order_id, product_id, quantity, pieces) SELECT v_order, id, " + f"{kg}, {len(encargo[1])} FROM products WHERE sku = 'QSO-CAN';"]
                 totals['web'] += 1
-        # Venta en la casa: canasta por kilo, panelas y asadero sueltos, ese día y el siguiente.
-        left_kg, left_pan = round(sum(home_pieces), 2), panela_home
+        # Mostrador: la gente viene por un kilito ($120), medio kilo o $50 (unos 420 g), panelas y asadero; ese día y el siguiente.
         for offset in (0, 1):
             day = deliver + dt.timedelta(days=offset)
             if day > today:
                 break
-            visits = 1 if day == today else rng.choice([2, 3]) if offset == 0 else 3
-            for visit in range(visits):
-                if left_kg <= 0 and left_pan <= 0:
+            stock_kg = sum(entry[1] for entry in counter_can)
+            demand_kg = rng.uniform(3.5, 5.5) + (4 if stock_kg > 30 else 0)
+            stock_pan = sum(entry[1] for entry in counter_pan)
+            demand_pan = rng.randint(5, 7) + (2 if stock_pan > 14 else 0)
+            visits = 1 if day == today else rng.randint(8, 12)
+            for _ in range(visits):
+                if demand_kg <= 0 and demand_pan <= 0:
                     break
-                last = offset == 1 and visit == visits - 1  # el último cliente del segundo día se lleva lo que queda
                 items = []
-                if left_kg > 0:
-                    kg = left_kg if last else min(left_kg, rng.choice([1.0, 1.5, 2.0, 2.5]))
-                    items.append(('cheese', code, 'QSO-CAN', round(kg, 2), 120, None))
-                    left_kg = round(left_kg - kg, 2)
-                if left_pan > 0 and (last or rng.random() < 0.8):
-                    pan = left_pan if last else min(left_pan, rng.choice([1, 1, 2]))
-                    items.append(('cheese', code, 'QSO-PAN', pan, 120, None))
-                    left_pan -= pan
-                if rng.random() < 0.6:
-                    items += take_asadero(rng.choice([1, 2, 2, 3]))
+                if demand_kg > 0 and rng.random() < 0.85:
+                    kg = rng.choice([1.0, 1.0, 1.0, 0.5, 0.42, 1.5, 2.0])
+                    items += take(counter_can, 'QSO-CAN', kg, 120)
+                    demand_kg -= kg
+                if demand_pan > 0 and rng.random() < 0.75:
+                    items += take(counter_pan, 'QSO-PAN', 1, 120)
+                    demand_pan -= 1
+                if rng.random() < 0.35:
+                    items += take_asadero(rng.choice([1, 1, 2]))
                 if items:
                     lines += order('Público en general', day, items, 'cash', False)
                     totals['orders'] += 1
@@ -515,25 +583,40 @@ def write_sql(path: str, today: dt.date) -> str:
         lines += ['END', '$$;', '']
 
     # ------------------------------------------------------------ Pedidos de la página de hoy
-    lines.append('-- Pedidos de la página: dos por confirmar y uno confirmado para mañana.')
+    lines.append('-- Pedidos de la página: dos por confirmar y uno confirmado y apartado (encargo) para mañana.')
     seq = 1
     for name, phone, kind, city, address, requested, status, items, notes in [
-        ('Karla Sánchez', '866 222 1100', 'pickup', None, None, None, 'pending', [('QSO-PAN', 2), ('QSO-ASA', 2)], 'Paso saliendo del trabajo'),
+        ('Karla Sánchez', '866 222 1100', 'pickup', None, None, None, 'pending', [('QSO-CAN', 1, None), ('QSO-PAN', 2, None)], 'Paso saliendo del trabajo'),
         ('Javier Ramos', '866 333 4455', 'delivery', 'Monclova', 'Col. Guadalupe, calle Zaragoza 512', today + dt.timedelta(days=1), 'pending',
-         [('QSO-CAN', 5), ('QSO-PAN', 3)], 'Canasta: 1 × rueda de 5 kg'),
-        ('Lorena Garza', '866 444 9900', 'pickup', None, None, None, 'confirmed', [('QSO-CAN', 14), ('QSO-PAN', 4)], 'Para una fiesta'),
+         [('QSO-CAN', 10, 2), ('QSO-PAN', 3, None)], None),
+        ('Lorena Garza', '866 444 9900', 'pickup', None, None, None, 'confirmed', [('QSO-CAN', 5, 1), ('QSO-PAN', 4, None)], 'Para una fiesta'),
     ]:
-        kg = sum(qty * (1 if sku in ('QSO-CAN', 'QSO-PAN') else 0.5) for sku, qty in items)
+        kg = sum(qty for _, qty, _ in items)
         folio = f'SC-{today:%y%m%d}-{seq:03d}'
         seq += 1
-        lines += ['WITH w AS (',
+        reserve = status == 'confirmed'
+        lines += ['DO $$', 'DECLARE v_web integer; v_order integer;', 'BEGIN',
                   '    INSERT INTO web_orders (folio, customer_name, phone, delivery_type, delivery_city, delivery_address, requested_date, total_kg, web_status, scheduled_date, response_notes, customer_notes)',
                   f"    VALUES ({q(folio)}, {q(name)}, {q(phone)}, {q(kind)}, {q(city)}, {q(address)}, {q(requested)}, {kg}, {q(status)},"
-                  f" {q(today + dt.timedelta(days=1)) if status == 'confirmed' else 'NULL'}, {q('Queda apartado para mañana' if status == 'confirmed' else None)}, {q(notes)})",
-                  '    RETURNING id)',
-                  'INSERT INTO web_order_items (web_order_id, product_id, quantity) SELECT w.id, p.id, x.qty FROM w, (VALUES '
-                  + ', '.join(f'({q(sku)}, {qty})' for sku, qty in items) + ') x(sku, qty) JOIN products p ON p.sku = x.sku;', '']
+                  f" {q(today + dt.timedelta(days=1)) if reserve else 'NULL'}, {q('Queda apartado para mañana' if reserve else None)}, {q(notes)}) RETURNING id INTO v_web;",
+                  *[f'    INSERT INTO web_order_items (web_order_id, product_id, quantity, pieces) SELECT v_web, id, {qty}, {q(pieces)} FROM products WHERE sku = {q(sku)};'
+                    for sku, qty, pieces in items]]
+        if reserve:
+            # Apartado: un encargo de ventas con lo que queda en el mostrador, para que no se venda a otro.
+            reserved = take(counter_can, 'QSO-CAN', 5, 120) + take(counter_pan, 'QSO-PAN', 4, 120)
+            lines += [f"    INSERT INTO customers (customer_type_id, legal_name, phone) SELECT 3, {q(name)}, {q(phone)} WHERE NOT EXISTS (SELECT 1 FROM customers WHERE legal_name = {q(name)});",
+                      '    INSERT INTO orders (customer_id, order_date, estimated_delivery_date, order_status, delivery_type, notes)'
+                      f" SELECT id, {q(today)}, {q(today + dt.timedelta(days=1))}, 'confirmed', 'pickup', {q(f'Pedido web {folio}')} FROM customers WHERE legal_name = {q(name)} RETURNING id INTO v_order;"]
+            for _, code, sku, quantity, price, _ in reserved:
+                lines.append('    INSERT INTO order_items (order_id, product_id, cheese_batch_output_id, quantity, unit_price)'
+                             f" SELECT v_order, o.product_id, o.id, {quantity}, {price} FROM cheese_batch_outputs o JOIN cheese_batches b ON b.id = o.cheese_batch_id"
+                             f" JOIN products p ON p.id = o.product_id WHERE b.code = {q(code)} AND p.sku = {q(sku)};")
+            lines.append(f"    UPDATE web_orders SET order_id = v_order, customer_id = (SELECT id FROM customers WHERE legal_name = {q(name)}) WHERE id = v_web;")
+        lines += ['END', '$$;', '']
+    totals['counter_kg'] = round(sum(entry[1] for entry in counter_can), 1)
+    totals['counter_pan'] = sum(entry[1] for entry in counter_pan)
 
+    lines += fill_sql(today)
     lines += ['COMMIT;', '']
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write('\n'.join(lines))
@@ -543,7 +626,8 @@ def write_sql(path: str, today: dt.date) -> str:
             f"Cabritos en pie vendidos: {len(live_sales)}; cabritos machos pesados: {len(kid_weights)}.\n"
             f"Quesería: {totals['batches']} tandas ({totals['kg']:,.0f} kg, {totals['pieces']} piezas de canasta), "
             f"{totals['liters_bought']:,.0f} L de leche comprada; {totals['orders']} ventas de queso; {totals['web']} pedidos de la página.\n"
-            f"Asadero: {totals['asadero_in']} piezas compradas y {totals['asadero_out']} vendidas.")
+            f"Asadero: {totals['asadero_in']} piezas compradas y {totals['asadero_out']} vendidas.\n"
+            f"Queda en el mostrador: {totals['counter_kg']} kg de canasta y {totals['counter_pan']} panelas (sin lo apartado).")
 
 
 def main() -> int:

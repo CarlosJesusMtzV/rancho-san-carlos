@@ -653,7 +653,23 @@ public sealed partial class CheeseService(TecNMDbContext db)
         stock.Sold,
         stock.Available,
         stock.PiecesIn,
-        stock.PiecesIn is { } pieces ? Math.Max(0, pieces - (int)stock.PiecesSold) : null);
+        PiecesLeft(stock));
+
+    /// <summary>
+    /// Piezas de canasta que quedan: las que entraron menos las vendidas por pieza, sin pasar de las que caben en los kg
+    /// que quedan (en el mostrador se vende por kilo y una pieza empezada cuenta como una).
+    /// </summary>
+    public static int? PiecesLeft(CheeseStock stock)
+    {
+        if (stock.PiecesIn is not { } pieces || pieces <= 0)
+        {
+            return null;
+        }
+
+        var byPieces = Math.Max(0, pieces - (int)stock.PiecesSold);
+        var byKg = (int)Math.Ceiling(stock.Available / (stock.QuantityIn / pieces) - 0.05m);
+        return Math.Max(0, Math.Min(byPieces, byKg));
+    }
 
     private static (DateOnly Start, DateOnly End) Range(DateOnly? from, DateOnly? to)
     {

@@ -18,9 +18,9 @@ const error = ref('')
 const chartsError = ref('')
 const loadingCharts = ref(false)
 
-const groupLabels: Record<ChartGroup, string> = { day: 'Por día', week: 'Por semana', month: 'Por mes' }
-const groupRange: Record<ChartGroup, string> = { day: 'últimos 30 días', week: 'últimas 12 semanas', month: 'últimos 12 meses' }
-const periodWord = computed(() => ({ day: 'día', week: 'semana', month: 'mes' })[group.value])
+const groupLabels: Record<ChartGroup, string> = { day: 'Por día', week: 'Por semana', month: 'Por mes', year: 'Por año' }
+const groupRange: Record<ChartGroup, string> = { day: 'últimos 30 días', week: 'últimas 12 semanas', month: 'últimos 12 meses', year: 'últimos 5 años' }
+const periodWord = computed(() => ({ day: 'día', week: 'semana', month: 'mes', year: 'año' })[group.value])
 
 async function loadSummary(): Promise<void> {
   error.value = ''
@@ -301,6 +301,10 @@ const quickLinks = [
               <article v-if="charts.batches" class="dash-chart">
                 <h3>Tandas: queso producido</h3>
                 <UiChart title="Tandas: queso producido" hide-title :labels="charts.labels" :series="charts.batches" unit="kg" :period-word="periodWord" :partial-last="group !== 'day'" />
+              </article>
+              <article v-if="charts.batchPieces" class="dash-chart">
+                <h3>Tandas: piezas producidas</h3>
+                <UiChart title="Tandas: piezas producidas" hide-title :labels="charts.labels" :series="charts.batchPieces" unit="piezas" unit-singular="pieza" :decimals="0" :period-word="periodWord" :partial-last="group !== 'day'" />
               </article>
               <article v-if="charts.cheeseSold" class="dash-chart">
                 <h3>Consumo de queso (vendido)</h3>

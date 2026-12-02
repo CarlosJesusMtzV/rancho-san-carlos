@@ -146,6 +146,7 @@ Solo catálogos: 2 especies, 3 tipos de insumo (Medicamento, Vacuna, Desparasita
 | 8 | `2026-11-16-08-limpieza-tablas.sql` | Quita las 7 tablas de equipo, vehículos e instalaciones y la columna `facility_id` de `animal_lots` y `supply_stock`; se detiene si alguna tiene datos |
 | 9 | `2026-11-19-09-empadre-razas-situaciones.sql` | Empadre por temporada (`breeding_seasons`, `breeding_events.start_date`), propósito de raza como lista fija, y siembra de razas y situaciones; se detiene si ya hay razas, situaciones o empadres |
 | 10 | `2026-11-30-10-nombre-senas-razas.sql` | `animals.name` y `animals.markings`; razas bovinas Charolais, Beefmaster, Angus y Cruza (sin duplicar). No borra datos |
+| 16 | `2026-12-01-16-corral-engorda.sql` | Situación «Corral de engorda» (`BOV-ENGORDA`) para los becerros que se van a vender. No borra datos |
 | 15 | `2026-12-01-15-pedido-canasta-piezas.sql` | `web_order_items.pieces`: la canasta se pide desde la página por piezas o por kilos. No borra datos |
 | 11 | `2026-11-30-11-sin-empadre-sementales.sql` | `animals.is_sire`; `birth_events.sire_id` (copiado del empadre); quita `breeding_seasons`, `breeding_events` y `pregnancy_checks` con sus datos |
 | 12 | `2026-12-01-12-leche-comprada-piezas.sql` | `milk_purchases` y `cheese_batch_milk` (las tandas pasan su ordeña ahí y se quita `cheese_batches.milk_lot_id`); `order_items.pieces`; `v_kid_sale_candidates`; tipo de evento `vitamins`; quita `lab_tests` (se detiene si tiene datos) |

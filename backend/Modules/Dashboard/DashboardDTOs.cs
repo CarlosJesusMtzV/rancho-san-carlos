@@ -31,7 +31,7 @@ public sealed record ChartSeries(string Key, string Label, IReadOnlyList<decimal
 
 public sealed record StoreConsumption(int CustomerId, string Name, int Deliveries, int Pieces, decimal Kg, decimal? AvgKgPerPiece, IReadOnlyList<decimal> KgByPeriod);
 
-/// <summary>Gráficas por día (30 días), semana (12 semanas) o mes (12 meses). Cada grupo de series es null sin permiso.</summary>
+/// <summary>Gráficas por día (30 días), semana (12 semanas), mes (12 meses) o año (5 años). Cada grupo de series es null sin permiso.</summary>
 public sealed record DashboardCharts(
     string Group,
     IReadOnlyList<DateOnly> Periods,
@@ -42,4 +42,5 @@ public sealed record DashboardCharts(
     IReadOnlyList<ChartSeries>? Batches,
     IReadOnlyList<ChartSeries>? CheeseSold,
     IReadOnlyList<ChartSeries>? Asadero,
-    IReadOnlyList<StoreConsumption>? Stores);
+    IReadOnlyList<StoreConsumption>? Stores,
+    IReadOnlyList<ChartSeries>? BatchPieces = null);

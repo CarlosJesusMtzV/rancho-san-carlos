@@ -2313,8 +2313,9 @@ INSERT INTO animal_lots (code, description, species_id) VALUES
     ('BOV-CUIDADO', 'Cuidado especial', 1),
     ('CAB-CRIAS', 'Con crías', 2),
     ('CAB-SIN-CRIAS', 'Sin crías', 2),
-    ('CAB-CUIDADO', 'Cuidado especial', 2);
-SELECT setval(pg_get_serial_sequence('animal_lots', 'id'), 6);
+    ('CAB-CUIDADO', 'Cuidado especial', 2),
+    ('BOV-ENGORDA', 'Corral de engorda', 1);
+SELECT setval(pg_get_serial_sequence('animal_lots', 'id'), 7);
 
 -- Veterinarios de ejemplo: cámbialos o dalos de baja en Sanidad > Veterinarios.
 INSERT INTO veterinarians (full_name, phone) VALUES

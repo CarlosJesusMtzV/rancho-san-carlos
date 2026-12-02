@@ -33,3 +33,8 @@ Pantallas del módulo Quesería como rutas hijas de `/panel`. Consumen la API de
 2. Una tanda que excede los litros de la ordeña o una merma mayor a lo disponible muestran el error en español y conservan lo capturado.
 3. Eliminar una tanda con merma muestra el motivo; tras borrar la merma se elimina.
 4. Compila; sin desbordamiento horizontal a 375 px en claro y oscuro.
+
+## Producción y compras de leche
+
+- **Existencias** muestra arriba «Producción» (se abre y se cierra): kilos y piezas producidas por día, semana, mes o año (canasta con sus piezas anotadas y kg por pieza; panela, 1 kg por pieza). Las piezas de canasta que quedan no pasan de las que caben en los kg que quedan (en el mostrador se vende por kilo).
+- **Compras de leche** se abre en «Esta semana» (lunes a hoy) y tiene «Último mes» y «Último año». Muestra litros, promedio por día y pagado, comparado con el periodo anterior al mismo día; «Comparar productores» grafica los litros por productor (por día o por mes); la tabla va de 15 en 15.

@@ -68,7 +68,7 @@ function markMissing(id: string): void {
           <p class="lp-product-desc">{{ product.description }}</p>
           <p class="lp-product-specs"><strong>{{ product.specLabel }}:</strong> {{ product.spec }}</p>
           <div class="lp-product-footer">
-            <span class="lp-product-price">{{ product.priceLabel }}</span>
+            <span class="lp-product-note">{{ product.priceLabel }}</span>
             <div class="lp-product-actions">
               <button
                 v-for="presentation in product.presentations"

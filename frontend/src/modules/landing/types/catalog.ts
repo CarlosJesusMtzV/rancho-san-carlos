@@ -7,8 +7,10 @@ export interface Presentation {
   label: string
   /** Precio en MXN; null cuando el producto se cotiza. */
   price: number | null
-  /** Kilos de una unidad; null para el ganado, que se cotiza aparte. */
+  /** Kilos de una pieza (en la canasta, aproximados); null para el ganado, que se cotiza aparte. */
   kg: number | null
+  /** Se vende por kilo (canasta): el precio es por kg y se puede pedir en piezas o en kilos. */
+  byKg?: boolean
 }
 
 export interface Product {
@@ -30,6 +32,9 @@ export interface OrderLine {
   key: string
   sku: string
   kg: number | null
+  byKg: boolean
+  /** Solo para lo que se vende por kilo: pedir piezas o kilos. */
+  mode: 'piece' | 'kg'
   productName: string
   presentationLabel: string
   price: number | null
@@ -52,6 +57,7 @@ export interface PublicOrderRules {
   maxDaysAhead: number
   deliveryMinKg: number
   deliveryCities: string[]
+  products: { sku: string; name: string; saleUnit: 'kg' | 'piece'; unitPrice: number | null; pieceWeightKg: number | null; approxPieceKg: number | null }[]
 }
 
 export interface PublicOrderInput {
@@ -63,7 +69,7 @@ export interface PublicOrderInput {
   deliveryAddress: string | null
   requestedDate: string | null
   notes: string | null
-  items: { sku: string; quantity: number }[]
+  items: { sku: string; quantity?: number; pieces?: number }[]
   website: string
 }
 

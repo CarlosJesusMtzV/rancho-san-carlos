@@ -1,7 +1,7 @@
 namespace TecNM.Api.Modules.WebOrders;
 
-/// <summary>Renglón pedido: QSO-CAN en kg; QSO-PAN y QSO-ASA en piezas.</summary>
-public sealed record PublicOrderLine(string? Sku, decimal? Quantity);
+/// <summary>Renglón pedido: QSO-CAN en kg (Quantity) o en piezas (Pieces, de unos 5 kg); QSO-PAN y QSO-ASA en piezas (Quantity).</summary>
+public sealed record PublicOrderLine(string? Sku, decimal? Quantity, short? Pieces = null);
 
 /// <summary>Petición de queso desde la página. Website es un campo trampa: las personas lo dejan vacío.</summary>
 public sealed record PublicOrderRequest(
@@ -34,9 +34,10 @@ public sealed record PublicOrderStatus(
 public sealed record PublicOrderRules(decimal ImmediateMaxKg, decimal DateMaxKg, int MaxDaysAhead, decimal DeliveryMinKg, IReadOnlyList<string> DeliveryCities,
     IReadOnlyList<PublicProduct> Products);
 
-public sealed record PublicProduct(string Sku, string Name, string SaleUnit, decimal? UnitPrice, decimal? PieceWeightKg);
+/// <summary>ApproxPieceKg: peso aproximado de una pieza de canasta, para pedirla por piezas.</summary>
+public sealed record PublicProduct(string Sku, string Name, string SaleUnit, decimal? UnitPrice, decimal? PieceWeightKg, decimal? ApproxPieceKg);
 
-public sealed record WebOrderLine(int ProductId, string Sku, string ProductName, string SaleUnit, decimal Quantity, decimal Kg, decimal? UnitPrice, decimal Total);
+public sealed record WebOrderLine(int ProductId, string Sku, string ProductName, string SaleUnit, decimal Quantity, decimal Kg, decimal? UnitPrice, decimal Total, short? Pieces = null);
 
 public sealed record WebOrderDetail(
     int Id,

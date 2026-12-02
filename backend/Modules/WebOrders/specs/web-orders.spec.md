@@ -22,12 +22,12 @@ Los kilos se cuentan así: canasta en kg, panela 1 kg por pieza, asadero 0.5 kg 
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| GET | `/api/public/cheese-orders/rules` | Reglas y precios para la página. |
+| GET | `/api/public/cheese-orders/rules` | Reglas y precios vigentes para la página (con `approxPieceKg` de la canasta). |
 | POST | `/api/public/cheese-orders` | Envía un pedido; responde 201 con folio y mensaje. Límite: 8 por IP cada 10 minutos (429). |
 | GET | `/api/public/cheese-orders/{folio}?phone=` | Estado del pedido; el teléfono debe coincidir (últimos 10 dígitos). 404 si no. |
 
 `PublicOrderRequest`: `customerName`, `phone` (10 dígitos), `email?`, `deliveryType` (`pickup`/`delivery`), `deliveryCity?`, `deliveryAddress?`,
-`requestedDate?`, `notes?`, `items[] {sku, quantity}` (canasta en kg; panela y asadero en piezas enteras) y `website` (campo trampa: debe ir vacío).
+`requestedDate?`, `notes?`, `items[] {sku, quantity?, pieces?}` (canasta en kg con `quantity` o en piezas con `pieces`, de unos 5 kg cada una; panela y asadero en piezas enteras con `quantity`) y `website` (campo trampa: debe ir vacío).
 
 ## Endpoints del panel (permiso `sales.cheese`)
 
@@ -43,9 +43,11 @@ Los kilos se cuentan así: canasta en kg, panela 1 kg por pieza, asadero 0.5 kg 
 
 Estados: `pending` → `confirmed` → `completed`; o `rejected` / `cancelled`.
 
+En el panel cada pedido tiene «Avisar por WhatsApp»: abre WhatsApp con el mensaje listo según el estado (recibido, confirmado con fecha, envío y total, rechazado con el motivo, entregado o enviado).
+
 ## Tablas
 
-`web_orders` y `web_order_items` (migración 13). Restricciones: confirmado o concluido lleva `scheduled_date`;
+`web_orders` y `web_order_items` (migración 13; `web_order_items.pieces` en la 15). Restricciones: confirmado o concluido lleva `scheduled_date`;
 concluido lleva `order_id` y `handoff`.
 
 ## Criterios de aceptación

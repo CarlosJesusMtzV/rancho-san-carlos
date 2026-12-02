@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { UiToggle } from '../../../shared/components'
@@ -9,10 +9,12 @@ import BrandSeal from '../components/BrandSeal.vue'
 import OrderDialog from '../components/OrderDialog.vue'
 import ProductCatalog, { type CatalogFilter } from '../components/ProductCatalog.vue'
 import TraceLookup from '../components/TraceLookup.vue'
+import { lookupOrder } from '../api/publicOrders'
 import { useOrder } from '../composables/useOrder'
+import { loadSavedOrders } from '../composables/savedOrders'
 import { craftFeatures, pillars } from '../data/brand'
 import { products } from '../data/catalog'
-import type { Presentation, Product } from '../types/catalog'
+import type { Presentation, Product, PublicOrderStatus } from '../types/catalog'
 import '../styles/landing.css'
 
 const { dark } = useTheme()
@@ -26,6 +28,20 @@ function addToOrder(product: Product, presentation: Presentation): void {
 }
 
 const year = new Date().getFullYear()
+
+// Si este navegador ya hizo un pedido, se le avisa la respuesta del rancho al volver.
+const orderDialog = ref<InstanceType<typeof OrderDialog> | null>(null)
+const notice = ref<PublicOrderStatus | null>(null)
+onMounted(async () => {
+  const last = loadSavedOrders()[0]
+  if (!last) return
+  try {
+    const status = await lookupOrder(last.folio, last.phone)
+    if (status.status !== 'cancelled') notice.value = status
+  } catch {
+    // Sin conexión o pedido ya no disponible: no se avisa nada.
+  }
+})
 </script>
 
 <template>
@@ -57,6 +73,15 @@ const year = new Date().getFullYear()
         </nav>
       </div>
     </header>
+
+    <div v-if="notice" class="lp-notice" :class="`lp-notice--${notice.status}`" role="status">
+      <p>
+        <strong>Tu pedido {{ notice.folio }}: {{ notice.statusLabel }}.</strong>
+        {{ notice.responseNotes ? `«${notice.responseNotes}»` : notice.message }}
+      </p>
+      <button type="button" class="lp-btn lp-btn--small lp-btn--ink" @click="orderDialog?.showMine()">Ver mis pedidos</button>
+      <button type="button" class="lp-notice-close" aria-label="Cerrar aviso" @click="notice = null">×</button>
+    </div>
 
     <main id="contenido">
       <section class="lp-hero">
@@ -209,8 +234,13 @@ const year = new Date().getFullYear()
       :lines="order.lines.value"
       :total="order.total.value"
       :total-kg="order.totalKg.value"
+      ref="orderDialog"
       :has-quotes="order.hasQuotes.value"
       :summary="order.summary"
+      :describe="order.describe"
+      @set-mode="order.setMode"
+      @set-kg="order.setKg"
+      @prices="order.setPrices"
       @add="order.increase"
       @decrease="order.decrease"
       @remove="order.remove"

@@ -22,6 +22,8 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
     public const decimal DeliveryMinKg = 6m;
     public static readonly string[] DeliveryCities = ["Monclova", "Frontera"];
     private const decimal MaxKg = 300m;
+    /// <summary>Peso aproximado de una pieza de canasta; el total exacto se cobra al pesarla.</summary>
+    public const decimal CanastaPieceKg = 5m;
     private const int ParticularCustomerType = 3;
     private static readonly string[] CheeseSkus = ["QSO-CAN", "QSO-PAN", "QSO-ASA"];
 
@@ -38,7 +40,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         var products = await db.Products.AsNoTracking()
             .Where(product => CheeseSkus.Contains(product.Sku))
             .OrderBy(product => product.Sku)
-            .Select(product => new PublicProduct(product.Sku, product.Name, product.SaleUnit, product.UnitPrice, product.PieceWeightKg))
+            .Select(product => new PublicProduct(product.Sku, product.Name, product.SaleUnit, product.UnitPrice, product.PieceWeightKg, product.Sku == "QSO-CAN" ? CanastaPieceKg : null))
             .ToListAsync(cancellationToken);
         return new PublicOrderRules(ImmediateMaxKg, DateMaxKg, MaxDaysAhead, DeliveryMinKg, DeliveryCities, products);
     }
@@ -127,7 +129,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
             RequestedDate = requested,
             TotalKg = totalKg,
             CustomerNotes = notes,
-            Items = lines.Select(line => new Core.Entities.WebOrderItem { ProductId = line.ProductId, Quantity = line.Quantity }).ToList(),
+            Items = lines.Select(line => new Core.Entities.WebOrderItem { ProductId = line.ProductId, Quantity = line.Quantity, Pieces = line.Pieces }).ToList(),
         };
         db.WebOrders.Add(order);
         await db.SaveChangesAsync(cancellationToken);
@@ -318,11 +320,11 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
 
     // ------------------------------------------------------------------ Apoyo
 
-    private sealed record ValidLine(int ProductId, string Sku, decimal Quantity, decimal Kg);
+    private sealed record ValidLine(int ProductId, string Sku, decimal Quantity, decimal Kg, short? Pieces);
 
     private async Task<List<ValidLine>> ValidateLinesAsync(IReadOnlyList<PublicOrderLine>? items, CancellationToken cancellationToken)
     {
-        var requested = (items ?? []).Where(item => item.Sku is not null || item.Quantity is not null).ToList();
+        var requested = (items ?? []).Where(item => item.Sku is not null || item.Quantity is not null || item.Pieces is not null).ToList();
         if (requested.Count == 0)
         {
             throw ApiException.BadRequest("Agrega al menos un queso al pedido.");
@@ -334,8 +336,25 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         foreach (var group in requested.GroupBy(item => (item.Sku ?? "").Trim().ToUpperInvariant()))
         {
             var product = products.GetValueOrDefault(group.Key) ?? throw ApiException.BadRequest("Desde la página solo se piden quesos; el ganado se cotiza aparte.");
-            var quantity = group.Sum(item => item.Quantity ?? 0);
-            if (quantity <= 0 || group.Any(item => item.Quantity is null or <= 0))
+            // La canasta se puede pedir por piezas (de unos 5 kg): se guardan las piezas y sus kg aproximados.
+            short? pieces = null;
+            if (group.Any(item => item.Pieces is not null))
+            {
+                if (product.SaleUnit != Product.UnitKg)
+                {
+                    throw ApiException.BadRequest($"{product.Name} se pide en piezas con «quantity».");
+                }
+
+                if (group.Any(item => item.Pieces is < 1 or > 60 || item.Quantity is not null))
+                {
+                    throw ApiException.BadRequest($"Indica de 1 a 60 piezas de {product.Name}, o los kilos, no ambos.");
+                }
+
+                pieces = (short)group.Sum(item => item.Pieces!.Value);
+            }
+
+            var quantity = pieces is { } count ? count * CanastaPieceKg : group.Sum(item => item.Quantity ?? 0);
+            if (quantity <= 0 || (pieces is null && group.Any(item => item.Quantity is null or <= 0)))
             {
                 throw ApiException.BadRequest($"Indica cuánto quieres de {product.Name}.");
             }
@@ -351,7 +370,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
             }
 
             var kg = product.SaleUnit == Product.UnitKg ? quantity : quantity * (product.PieceWeightKg ?? 1m);
-            result.Add(new ValidLine(product.Id, product.Sku, quantity, kg));
+            result.Add(new ValidLine(product.Id, product.Sku, quantity, kg, pieces));
         }
 
         return result;
@@ -379,7 +398,9 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
                 }
 
                 var take = Math.Min(pending, entry.Available);
-                lines.Add(new OrderLineRequest("cheese", entry.Source, entry.SourceId, take, prices[item.ProductId].UnitPrice));
+                // Las piezas de canasta van con el renglón que las cubre completas.
+                var pieces = item.Pieces is not null && take == item.Quantity ? item.Pieces : null;
+                lines.Add(new OrderLineRequest("cheese", entry.Source, entry.SourceId, take, prices[item.ProductId].UnitPrice, pieces));
                 pending -= take;
             }
 
@@ -493,7 +514,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
             {
                 var kg = item.Product.SaleUnit == Product.UnitKg ? item.Quantity : item.Quantity * (item.Product.PieceWeightKg ?? 1m);
                 return new WebOrderLine(item.ProductId, item.Product.Sku, item.Product.Name, item.Product.SaleUnit, item.Quantity, kg, item.Product.UnitPrice,
-                    decimal.Round(item.Quantity * (item.Product.UnitPrice ?? 0), 2));
+                    decimal.Round(item.Quantity * (item.Product.UnitPrice ?? 0), 2), item.Pieces);
             })
             .ToList();
         return new WebOrderDetail(order.Id, order.Folio, order.CreatedAt, order.CustomerName, order.Phone, order.Email, order.DeliveryType, order.DeliveryCity,

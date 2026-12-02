@@ -19,6 +19,9 @@ Página pública en `/`, fuera de `MainLayout`: tiene encabezado y pie propios. 
 - Canasta y panela se describen como de leche de cabra, de la ordeña del rancho y de productores de la región (no «solo propia»); el asadero, como queso de leche de vaca comprado a un proveedor, nunca como propio ni de cabra. Los becerros, como ganado para carne vendido vivo.
 - Sin sellos ni nombres de autoridades o normas (SINIIGA, SENASICA, NOM) mientras el rancho no tenga la certificación correspondiente; el pie muestra compromisos propios.
 - «Apartar mi pedido» pide nombre, teléfono, correo opcional, fecha (solo de más de 4 a 10 kg, de hoy a 2 días), entrega (recoger en Castaños, o envío a Monclova o Frontera con más de 6 kg) y notas; lo envía a `POST /api/public/cheese-orders` y muestra el **folio**. El carrito se vacía al enviarlo.
+- Las tarjetas del catálogo no muestran precios: aparecen solo en el pedido y vienen del sistema (`GET /api/public/cheese-orders/rules`), los mismos del panel de ventas.
+- Canasta: se pide por piezas (de unos 5 kg) o por kilos (de medio en medio kilo), con botones «Piezas | Kilos»; panela y asadero por pieza. Cada renglón muestra su importe estimado.
+- El navegador recuerda los folios enviados (almacenamiento local, sin datos personales más que folio y teléfono): al volver, un aviso arriba muestra la respuesta del rancho y «Ver mis pedidos» abre el estado y el mensaje de cada uno.
 - El aviso «Cómo apartamos» cambia con los kilos: hasta 4 kg se aparta para hoy; de 4 a 10 kg el cliente elige fecha; con más de 10 kg el rancho pone la fecha.
 - El ganado no se envía: va en las notas («También me interesa: …») y se puede «Copiar resumen» para cotizarlo.
 - «¿Ya hiciste un pedido? Consulta su estado»: folio y teléfono muestran el estado y el mensaje del rancho.

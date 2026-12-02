@@ -18,14 +18,12 @@ export const products: Product[] = [
     description:
       'Nuestro producto insignia, elaborado con leche entera de cabra recién ordeñada. Se prensa a mano en molde de canasta, que graba su relieve cuadriculado en toda la corteza blanca.',
     specLabel: 'Presentaciones',
-    spec: 'Rueda de 4.5 kg y de 5 kg · Conservar de 2 °C a 6 °C',
-    priceLabel: '$120 MXN por kg',
+    spec: 'Piezas de unos 5 kg; también por kilo · Conservar de 2 °C a 6 °C',
+    priceLabel: 'Se pesa al entregar',
     image: '/img/queso-canasta.jpg',
     imageAlt: 'Rueda de queso canasta de cabra con el relieve del cesto',
-    presentations: [
-      { id: 'rueda-4-5', sku: 'QSO-CAN', label: 'Rueda de 4.5 kg', price: 540, kg: 4.5 },
-      { id: 'rueda-5', sku: 'QSO-CAN', label: 'Rueda de 5 kg', price: 600, kg: 5 },
-    ],
+    // Precio por kilo; se pide en piezas (de unos 5 kg) o en kilos. El precio vigente viene del sistema.
+    presentations: [{ id: 'canasta', sku: 'QSO-CAN', label: 'Canasta', price: 120, kg: 5, byKg: true }],
   },
   {
     id: 'queso-panela',
@@ -37,10 +35,10 @@ export const products: Product[] = [
       'Queso blanco y fresco de leche de cabra, de pasta firme pero suave al corte, sin conservadores ni sustitutos. Es el mismo queso del canasta, en molde de panela. Ideal para rebanar o asar ligeramente.',
     specLabel: 'Presentaciones',
     spec: 'Pieza de 1 kg · Conservar de 2 °C a 6 °C',
-    priceLabel: '$120 MXN por pieza',
+    priceLabel: 'Pieza de 1 kg',
     image: '/img/queso-panela.jpg',
     imageAlt: 'Queso panela artesanal rebanado sobre tabla de madera',
-    presentations: [{ id: 'pieza-1kg', sku: 'QSO-PAN', label: 'Pieza de 1 kg', price: 120, kg: 1 }],
+    presentations: [{ id: 'pieza-1kg', sku: 'QSO-PAN', label: 'Panela', price: 120, kg: 1 }],
   },
   {
     id: 'queso-asadero',
@@ -52,10 +50,10 @@ export const products: Product[] = [
       'Queso asadero de leche de vaca que compramos a un proveedor para completar nuestra oferta; no lo elaboramos en la cremería. Funde de manera uniforme en comal, parrilla o cazuela norteña.',
     specLabel: 'Presentaciones',
     spec: 'Pieza de 500 g · Leche de vaca · Conservar de 2 °C a 6 °C',
-    priceLabel: '$80 MXN por pieza',
+    priceLabel: 'Pieza de 500 g',
     image: '/img/queso-asadero.jpg',
     imageAlt: 'Queso asadero en pieza de 500 gramos',
-    presentations: [{ id: 'pieza-500g', sku: 'QSO-ASA', label: 'Pieza de 500 g', price: 80, kg: 0.5 }],
+    presentations: [{ id: 'pieza-500g', sku: 'QSO-ASA', label: 'Asadero', price: 80, kg: 0.5 }],
   },
   {
     id: 'cabritos',

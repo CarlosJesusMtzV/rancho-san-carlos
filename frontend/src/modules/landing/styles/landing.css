@@ -299,7 +299,7 @@
 .lp-product-specs { font-size: 0.82rem; color: var(--lp-ink); border-top: 1px solid var(--lp-line); padding-top: 12px; margin-bottom: 18px; }
 .lp-product-specs strong { color: var(--lp-muted); letter-spacing: 0.06em; text-transform: uppercase; }
 .lp-product-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.lp-product-price { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; }
+.lp-product-note { font-size: 0.9rem; color: var(--lp-muted, var(--color-text-secondary)); }
 .lp-product-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Oficio artesanal */
@@ -428,3 +428,18 @@ dialog.lp-order .row { margin-top: 20px; flex-wrap: wrap; }
   .lp-root * { transition: none !important; }
   .lp-product:hover { transform: none; }
 }
+
+/* Aviso de la respuesta del rancho a un pedido hecho desde este navegador */
+.lp-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px max(16px, calc((100% - 1200px) / 2)); background: var(--lp-surface); border-bottom: 3px solid var(--brand-ocre); }
+.lp-notice p { margin: 0; flex: 1 1 280px; }
+.lp-notice--confirmed, .lp-notice--completed { border-bottom-color: var(--brand-mezquite); }
+.lp-notice--rejected { border-bottom-color: var(--brand-terracota); }
+.lp-notice-close { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--lp-ink); font-size: 1.4rem; cursor: pointer; }
+/* Carrito: canasta por piezas o kilos */
+.lp-order-line-text { flex: 1 1 220px; }
+.lp-order-mode { display: inline-flex; border: 1px solid var(--color-border-medium); border-radius: 8px; overflow: hidden; margin-right: 6px; }
+.lp-order-qty .lp-order-mode button { min-width: 0; min-height: 40px; border: 0; border-radius: 0; padding: 0 10px; font-size: 14px; }
+.lp-order-qty .lp-order-mode button[aria-pressed='true'] { background: var(--lp-ink); color: var(--lp-paper); }
+.lp-order-kg { width: 72px; min-height: 44px; text-align: center; border: 1px solid var(--color-border-medium); border-radius: 8px; background: transparent; color: var(--color-text-primary); font: inherit; }
+.lp-order-mine { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.lp-order-forget { background: none; border: 0; padding: 6px 0; color: var(--color-text-secondary); text-decoration: underline; font: inherit; font-size: 14px; cursor: pointer; min-height: 36px; }

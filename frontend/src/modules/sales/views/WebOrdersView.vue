@@ -117,12 +117,37 @@ async function save(): Promise<void> {
       reject: `${result.folio} rechazado.`,
       cancel: `${result.folio} cancelado.`,
     }[dialog.action]
-    toast.value?.show(message)
+    toast.value?.show(`${message} Avísale con «Avisar por WhatsApp».`)
   } catch (cause) {
     dialog.error = cause instanceof Error && !('isAxiosError' in cause) ? cause.message : getApiErrorMessage(cause)
   } finally {
     dialog.saving = false
   }
+}
+
+// Mensaje para el cliente por WhatsApp (se abre con el texto listo; se envía desde el teléfono del rancho).
+function whatsappText(order: WebOrder): string {
+  const name = order.customerName.split(' ')[0]
+  const date = order.scheduledDate ? formatDate(order.scheduledDate) : ''
+  const notes = order.responseNotes ? ` ${order.responseNotes}` : ''
+  switch (order.status) {
+    case 'pending':
+      return `Hola ${name}, recibimos tu pedido ${order.folio} de La Cremería San Carlos. En un momento te confirmamos.`
+    case 'confirmed':
+      return order.deliveryType === 'delivery'
+        ? `Hola ${name}, tu pedido ${order.folio} quedó confirmado para el ${date}, con envío a ${order.deliveryCity} (${formatMoney(order.shippingCost ?? 0)}). Total aproximado: ${formatMoney(order.total)}.${notes}`
+        : `Hola ${name}, tu pedido ${order.folio} quedó confirmado y apartado. Pásalo a recoger a Castaños el ${date}. Total aproximado: ${formatMoney(order.total)}.${notes}`
+    case 'completed':
+      return `¡Gracias ${name}! Tu pedido ${order.folio} ${order.handoff === 'shipped' ? 'ya va en camino' : 'quedó entregado'}. La Cremería San Carlos.`
+    case 'rejected':
+      return `Hola ${name}, lo sentimos: no pudimos surtir tu pedido ${order.folio}.${notes}`
+    default:
+      return `Hola ${name}, tu pedido ${order.folio} se canceló.${notes}`
+  }
+}
+const whatsappLink = (order: WebOrder) => {
+  const digits = order.phone.replace(/\D/g, '').slice(-10)
+  return `https://wa.me/52${digits}?text=${encodeURIComponent(whatsappText(order))}`
 }
 
 const handoffLabel = (order: WebOrder) => (order.handoff === 'shipped' ? `Se envió a ${order.deliveryCity}` : 'Se dejó aquí')
@@ -182,7 +207,8 @@ const maxDate = computed(() => {
           <ul class="web-order-lines">
             <li v-for="line in order.lines" :key="line.productId">
               <span>{{ line.productName }}</span>
-              <span>{{ formatQuantity(line.quantity, line.saleUnit) }}<template v-if="line.saleUnit === 'piece'"> ({{ kg(line.kg) }})</template></span>
+              <span v-if="line.pieces">{{ line.pieces }} {{ line.pieces === 1 ? 'pieza' : 'piezas' }} (unos {{ kg(line.kg) }})</span>
+              <span v-else>{{ formatQuantity(line.quantity, line.saleUnit) }}<template v-if="line.saleUnit === 'piece'"> ({{ kg(line.kg) }})</template></span>
               <span>{{ formatMoney(line.total) }}</span>
             </li>
           </ul>
@@ -216,6 +242,9 @@ const maxDate = computed(() => {
             <div v-else-if="order.status === 'confirmed'"><dt>Queso</dt><dd>No alcanzaba al confirmar: se aparta al entregar.</dd></div>
           </dl>
 
+          <div class="panel-toolbar">
+            <a class="btn secondary" :href="whatsappLink(order)" target="_blank" rel="noopener">Avisar por WhatsApp</a>
+          </div>
           <div v-if="order.status === 'pending' || order.status === 'confirmed'" class="panel-toolbar">
             <template v-if="order.status === 'pending'">
               <UiButton @click="openAction(order, 'confirm')">Confirmar y apartar</UiButton>

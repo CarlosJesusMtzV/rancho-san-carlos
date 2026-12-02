@@ -11,6 +11,8 @@ export interface WebOrderLine {
   kg: number
   unitPrice: number | null
   total: number
+  /** Canasta pedida por piezas: cuántas (kg es aproximado). */
+  pieces: number | null
 }
 
 export interface WebOrder {

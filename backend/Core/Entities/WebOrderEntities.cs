@@ -39,6 +39,8 @@ public sealed class WebOrderItem : AuditableEntity
     public int WebOrderId { get; set; }
     public int ProductId { get; set; }
     public decimal Quantity { get; set; }
+    /// <summary>Canasta pedida por piezas: cuántas (Quantity guarda sus kg aproximados).</summary>
+    public short? Pieces { get; set; }
 
     public Product Product { get; set; } = null!;
 }

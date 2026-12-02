@@ -3,8 +3,9 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { UiAlert, UiButton, UiDialog, UiField, UiRadio } from '../../../shared/components'
-import { lookupOrder, sendOrder } from '../api/publicOrders'
-import { formatPrice } from '../composables/useOrder'
+import { getOrderRules, lookupOrder, sendOrder } from '../api/publicOrders'
+import { formatPrice, lineKg, lineTotal } from '../composables/useOrder'
+import { forgetOrder, loadSavedOrders, saveOrder } from '../composables/savedOrders'
 import type { OrderLine, PublicOrderStatus } from '../types/catalog'
 
 // Las mismas reglas que valida la API (WebOrdersService).
@@ -15,8 +16,16 @@ const DELIVERY_MIN_KG = 6
 const CITIES = ['Monclova', 'Frontera']
 
 const open = defineModel<boolean>({ default: false })
-const props = defineProps<{ lines: OrderLine[]; total: number; totalKg: number; hasQuotes: boolean; summary: () => string }>()
-const emit = defineEmits<{ add: [key: string]; decrease: [key: string]; remove: [key: string]; clear: [] }>()
+const props = defineProps<{ lines: OrderLine[]; total: number; totalKg: number; hasQuotes: boolean; summary: () => string; describe: (line: OrderLine) => string }>()
+const emit = defineEmits<{
+  add: [key: string]
+  decrease: [key: string]
+  remove: [key: string]
+  clear: []
+  setMode: [key: string, mode: 'piece' | 'kg']
+  setKg: [key: string, value: number]
+  prices: [map: Record<string, number | null>]
+}>()
 
 type Step = 'cart' | 'form' | 'sent' | 'lookup'
 const step = ref<Step>('cart')
@@ -24,6 +33,8 @@ const sending = ref(false)
 const error = ref('')
 const sent = ref<PublicOrderStatus | null>(null)
 const copyState = ref<'idle' | 'copied' | 'failed'>('idle')
+const pricesLoaded = ref(false)
+const openOn = ref<Step | null>(null)
 
 const form = reactive({
   name: '',
@@ -37,12 +48,15 @@ const form = reactive({
   website: '',
 })
 const lookup = reactive({ folio: '', phone: '', loading: false, error: '', result: null as PublicOrderStatus | null })
+const mine = ref<PublicOrderStatus[]>([])
 
 const cheeseLines = computed(() => props.lines.filter((line) => line.kg !== null))
 const livestockLines = computed(() => props.lines.filter((line) => line.kg === null))
-const kgLabel = computed(() => `${props.totalKg.toLocaleString('es-MX', { maximumFractionDigits: 3 })} kg`)
+const kgText = (value: number) => `${value.toLocaleString('es-MX', { maximumFractionDigits: 3 })} kg`
+const kgLabel = computed(() => kgText(props.totalKg))
 const needsDate = computed(() => props.totalKg > IMMEDIATE_MAX_KG && props.totalKg <= DATE_MAX_KG)
 const canShip = computed(() => props.totalKg > DELIVERY_MIN_KG)
+const hasCanastaPieces = computed(() => cheeseLines.value.some((line) => line.byKg && line.mode === 'piece'))
 const ruleText = computed(() => {
   if (props.totalKg <= IMMEDIATE_MAX_KG) return 'Hasta 4 kg: te confirmamos si hay queso y te lo apartamos para hoy.'
   if (props.totalKg <= DATE_MAX_KG) return `De 4 a 10 kg: elige el día (de hoy a ${MAX_DAYS_AHEAD} días) y espera nuestra confirmación.`
@@ -58,30 +72,47 @@ function isoDate(offset: number): string {
 const minDate = computed(() => isoDate(0))
 const maxDate = computed(() => isoDate(MAX_DAYS_AHEAD))
 
+// Precios vigentes del sistema (los mismos del panel de ventas).
+async function loadPrices(): Promise<void> {
+  if (pricesLoaded.value) return
+  try {
+    const rules = await getOrderRules()
+    emit('prices', Object.fromEntries(rules.products.map((product) => [product.sku, product.unitPrice])))
+    pricesLoaded.value = true
+  } catch {
+    // Sin conexión se quedan los precios de la página; la API valida al enviar.
+  }
+}
+
+async function loadMine(): Promise<void> {
+  const saved = loadSavedOrders()
+  const found = await Promise.all(saved.map((item) => lookupOrder(item.folio, item.phone).catch(() => null)))
+  mine.value = found.filter((item): item is PublicOrderStatus => item !== null)
+}
+
 watch(open, (value) => {
   if (!value) return
-  step.value = props.lines.length === 0 && sent.value ? 'sent' : 'cart'
+  step.value = openOn.value ?? (props.lines.length === 0 && sent.value ? 'sent' : 'cart')
+  openOn.value = null
   copyState.value = 'idle'
   error.value = ''
+  void loadPrices()
 })
 watch(canShip, (value) => {
   if (!value) form.deliveryType = 'pickup'
 })
+watch(step, (value) => {
+  if (value === 'lookup') void loadMine()
+})
 
-function buildItems(): { sku: string; quantity: number }[] {
-  const bySku = new Map<string, number>()
-  for (const line of cheeseLines.value) {
-    // La canasta se pide en kilos; panela y asadero, en piezas.
-    const amount = line.sku === 'QSO-CAN' ? (line.kg ?? 0) * line.quantity : line.quantity
-    bySku.set(line.sku, (bySku.get(line.sku) ?? 0) + amount)
-  }
-  return [...bySku].map(([sku, quantity]) => ({ sku, quantity: Math.round(quantity * 1000) / 1000 }))
+function buildItems(): { sku: string; quantity?: number; pieces?: number }[] {
+  return cheeseLines.value.map((line) =>
+    line.byKg && line.mode === 'piece' ? { sku: line.sku, pieces: line.quantity } : { sku: line.sku, quantity: line.quantity },
+  )
 }
 
 function buildNotes(): string | null {
   const parts = [form.notes.trim()]
-  const wheels = cheeseLines.value.filter((line) => line.sku === 'QSO-CAN').map((line) => `${line.quantity} × ${line.presentationLabel.toLowerCase()}`)
-  if (wheels.length) parts.push(`Canasta: ${wheels.join(', ')}`)
   if (livestockLines.value.length) parts.push(`También me interesa: ${livestockLines.value.map((line) => line.presentationLabel).join(', ')}`)
   const text = parts.filter(Boolean).join('. ')
   return text ? text.slice(0, 255) : null
@@ -113,6 +144,7 @@ async function submit(): Promise<void> {
       items: buildItems(),
       website: form.website,
     })
+    saveOrder({ folio: sent.value.folio, phone: form.phone.trim() })
     lookup.folio = sent.value.folio
     lookup.phone = form.phone
     lookup.result = null
@@ -135,11 +167,17 @@ async function findOrder(): Promise<void> {
   lookup.loading = true
   try {
     lookup.result = await lookupOrder(lookup.folio, lookup.phone)
+    saveOrder({ folio: lookup.result.folio, phone: lookup.phone.trim() })
   } catch (cause) {
     lookup.error = getApiErrorMessage(cause)
   } finally {
     lookup.loading = false
   }
+}
+
+function forget(folio: string): void {
+  forgetOrder(folio)
+  mine.value = mine.value.filter((item) => item.folio !== folio)
 }
 
 async function copySummary(): Promise<void> {
@@ -155,12 +193,21 @@ function formatDay(value: string | null): string {
   return value ? new Date(`${value}T12:00:00`).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }) : ''
 }
 
+const tone = (status: PublicOrderStatus['status']) => (status === 'pending' ? 'info' : status === 'rejected' || status === 'cancelled' ? 'warning' : 'success')
+
 const titles: Record<Step, string> = {
   cart: 'Tu pedido directo del rancho',
   form: 'Tus datos para apartar',
   sent: 'Pedido recibido',
-  lookup: 'Consulta tu pedido',
+  lookup: 'Mis pedidos',
 }
+
+defineExpose({
+  showMine: () => {
+    openOn.value = 'lookup'
+    open.value = true
+  },
+})
 </script>
 
 <template>
@@ -171,15 +218,36 @@ const titles: Record<Step, string> = {
       <template v-else>
         <ul class="lp-order-lines">
           <li v-for="line in lines" :key="line.key">
-            <div>
+            <div class="lp-order-line-text">
               <strong>{{ line.productName }}</strong>
-              <span>{{ line.price === null ? `${line.presentationLabel} · Por cotizar` : `${line.presentationLabel} · ${formatPrice(line.price)}` }}</span>
+              <span v-if="line.price === null">{{ line.presentationLabel }} · Por cotizar</span>
+              <span v-else-if="line.byKg">
+                {{ formatPrice(line.price) }} el kilo ·
+                {{ line.mode === 'piece' ? `unos ${kgText(lineKg(line))}` : kgText(lineKg(line)) }} ≈ <strong>{{ formatPrice(lineTotal(line)) }}</strong>
+              </span>
+              <span v-else>{{ formatPrice(line.price) }} la pieza de {{ line.kg === 1 ? '1 kg' : '500 g' }} · <strong>{{ formatPrice(lineTotal(line)) }}</strong></span>
             </div>
             <div class="lp-order-qty">
+              <div v-if="line.byKg" class="lp-order-mode" role="group" :aria-label="`Pedir ${line.productName} por`">
+                <button type="button" :aria-pressed="line.mode === 'piece'" @click="emit('setMode', line.key, 'piece')">Piezas</button>
+                <button type="button" :aria-pressed="line.mode === 'kg'" @click="emit('setMode', line.key, 'kg')">Kilos</button>
+              </div>
               <template v-if="line.price !== null">
-                <button type="button" :aria-label="`Quitar una unidad de ${line.productName}`" @click="emit('decrease', line.key)">−</button>
-                <span aria-live="polite">{{ line.quantity }}</span>
-                <button type="button" :aria-label="`Agregar una unidad de ${line.productName}`" @click="emit('add', line.key)">+</button>
+                <button type="button" :aria-label="`Quitar de ${line.productName}`" @click="emit('decrease', line.key)">−</button>
+                <input
+                  v-if="line.byKg && line.mode === 'kg'"
+                  class="lp-order-kg"
+                  type="number"
+                  min="0.5"
+                  max="300"
+                  step="0.5"
+                  inputmode="decimal"
+                  :value="line.quantity"
+                  :aria-label="`Kilos de ${line.productName}`"
+                  @change="emit('setKg', line.key, Number(($event.target as HTMLInputElement).value))"
+                />
+                <span v-else aria-live="polite">{{ line.quantity }}</span>
+                <button type="button" :aria-label="`Agregar a ${line.productName}`" @click="emit('add', line.key)">+</button>
               </template>
               <button type="button" class="lp-order-remove" @click="emit('remove', line.key)">Quitar</button>
             </div>
@@ -190,7 +258,7 @@ const titles: Record<Step, string> = {
           <strong>{{ formatPrice(total) }}</strong>
         </p>
         <p class="lp-order-hint">
-          <template v-if="cheeseLines.length">La canasta se pesa al entregar y el total puede variar unos pesos.</template>
+          <template v-if="hasCanastaPieces">Cada canasta pesa unos 5 kg; se pesa al entregar y el total puede variar.</template>
           <template v-if="hasQuotes"> El ganado se cotiza por separado y no se suma.</template>
         </p>
         <UiAlert v-if="cheeseLines.length" tone="info" title="Cómo apartamos">{{ ruleText }}</UiAlert>
@@ -198,12 +266,12 @@ const titles: Record<Step, string> = {
         <UiAlert v-if="copyState === 'copied'" tone="success" title="Resumen copiado">Pégalo en un mensaje para enviarlo al rancho.</UiAlert>
         <UiAlert v-else-if="copyState === 'failed'" tone="warning" title="No se pudo copiar">Tu navegador bloqueó el portapapeles.</UiAlert>
       </template>
-      <p class="lp-order-link"><button type="button" @click="step = 'lookup'">¿Ya hiciste un pedido? Consulta su estado</button></p>
+      <p class="lp-order-link"><button type="button" @click="step = 'lookup'">¿Ya hiciste un pedido? Mira si ya te contestamos</button></p>
     </template>
 
     <!-- 2. Datos del cliente -->
     <form v-else-if="step === 'form'" id="lp-order-form" class="lp-order-form" novalidate @submit.prevent="submit">
-      <p class="lp-order-hint">{{ kgLabel }} de queso · {{ ruleText }}</p>
+      <p class="lp-order-hint">{{ kgLabel }} de queso · {{ formatPrice(total) }} estimado · {{ ruleText }}</p>
       <UiField v-model="form.name" label="Nombre" autocomplete="name" maxlength="120" required />
       <UiField v-model="form.phone" label="Teléfono" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" hint="Te llamamos o escribimos a este número para confirmar." required />
       <UiField v-model="form.email" label="Correo (opcional)" type="email" autocomplete="email" maxlength="254" />
@@ -229,22 +297,37 @@ const titles: Record<Step, string> = {
     <template v-else-if="step === 'sent' && sent">
       <p class="lp-order-folio"><span>Tu folio</span><strong>{{ sent.folio }}</strong></p>
       <UiAlert tone="success" title="Lo recibimos">{{ sent.message }}</UiAlert>
-      <p class="lp-order-hint">Guarda el folio: con él y tu teléfono puedes ver si ya está confirmado.</p>
+      <p class="lp-order-hint">
+        Te contestamos por teléfono o WhatsApp. Este navegador recuerda tu pedido: al volver a la página verás si ya lo confirmamos.
+        Desde otro teléfono, consúltalo con el folio y tu número.
+      </p>
     </template>
 
-    <!-- 4. Consulta -->
-    <form v-else class="lp-order-form" novalidate @submit.prevent="findOrder">
-      <UiField v-model="lookup.folio" label="Folio" placeholder="SC-261201-001" autocapitalize="characters" />
-      <UiField v-model="lookup.phone" label="Teléfono" type="tel" inputmode="tel" />
-      <UiButton type="submit" :loading="lookup.loading">Consultar</UiButton>
-      <UiAlert v-if="lookup.error" tone="warning" title="No lo encontramos">{{ lookup.error }}</UiAlert>
-      <div v-if="lookup.result" class="lp-order-status" aria-live="polite">
-        <p><strong>{{ lookup.result.folio }}</strong> · {{ lookup.result.statusLabel }}</p>
-        <p>{{ lookup.result.message }}</p>
-        <p v-if="lookup.result.scheduledDate">Fecha: {{ formatDay(lookup.result.scheduledDate) }}</p>
-        <p v-if="lookup.result.responseNotes">Mensaje del rancho: {{ lookup.result.responseNotes }}</p>
-      </div>
-    </form>
+    <!-- 4. Mis pedidos y consulta -->
+    <div v-else class="lp-order-form">
+      <ul v-if="mine.length" class="lp-order-mine" aria-live="polite">
+        <li v-for="item in mine" :key="item.folio">
+          <UiAlert :tone="tone(item.status)" :title="`${item.folio} · ${item.statusLabel}`">
+            {{ item.message }}
+            <template v-if="item.scheduledDate"><br />Fecha: {{ formatDay(item.scheduledDate) }}</template>
+            <template v-if="item.responseNotes"><br />Mensaje del rancho: «{{ item.responseNotes }}»</template>
+          </UiAlert>
+          <button type="button" class="lp-order-forget" @click="forget(item.folio)">Quitar de esta lista</button>
+        </li>
+      </ul>
+      <form class="lp-order-form" novalidate @submit.prevent="findOrder">
+        <p class="lp-order-hint">{{ mine.length ? '¿Otro pedido? Consúltalo' : 'Consulta tu pedido' }} con el folio y el teléfono con que lo hiciste.</p>
+        <UiField v-model="lookup.folio" label="Folio" placeholder="SC-261201-001" autocapitalize="characters" />
+        <UiField v-model="lookup.phone" label="Teléfono" type="tel" inputmode="tel" />
+        <UiButton type="submit" :loading="lookup.loading">Consultar</UiButton>
+        <UiAlert v-if="lookup.error" tone="warning" title="No lo encontramos">{{ lookup.error }}</UiAlert>
+        <UiAlert v-if="lookup.result" :tone="tone(lookup.result.status)" :title="`${lookup.result.folio} · ${lookup.result.statusLabel}`">
+          {{ lookup.result.message }}
+          <template v-if="lookup.result.scheduledDate"><br />Fecha: {{ formatDay(lookup.result.scheduledDate) }}</template>
+          <template v-if="lookup.result.responseNotes"><br />Mensaje del rancho: «{{ lookup.result.responseNotes }}»</template>
+        </UiAlert>
+      </form>
+    </div>
 
     <template #actions>
       <template v-if="step === 'cart' && lines.length">

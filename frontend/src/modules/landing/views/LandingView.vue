@@ -208,6 +208,7 @@ const year = new Date().getFullYear()
       v-model="orderOpen"
       :lines="order.lines.value"
       :total="order.total.value"
+      :total-kg="order.totalKg.value"
       :has-quotes="order.hasQuotes.value"
       :summary="order.summary"
       @add="order.increase"

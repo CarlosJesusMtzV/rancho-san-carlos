@@ -8,13 +8,14 @@ export function formatPrice(value: number): string {
   return `${currency.format(value)} MXN`
 }
 
-// Pedido en memoria del sitio público. No envía nada: la API de pedidos aún no existe.
+// Pedido en memoria del sitio público. Los quesos se envían a la API; el ganado se cotiza aparte.
 export function useOrder() {
   const lines = ref<OrderLine[]>([])
 
   const itemCount = computed(() => lines.value.reduce((sum, line) => sum + line.quantity, 0))
   const total = computed(() => lines.value.reduce((sum, line) => sum + (line.price ?? 0) * line.quantity, 0))
   const hasQuotes = computed(() => lines.value.some((line) => line.price === null))
+  const totalKg = computed(() => Math.round(lines.value.reduce((sum, line) => sum + (line.kg ?? 0) * line.quantity, 0) * 1000) / 1000)
 
   function add(product: Product, presentation: Presentation): void {
     const key = `${product.id}:${presentation.id}`
@@ -26,6 +27,8 @@ export function useOrder() {
     }
     lines.value.push({
       key,
+      sku: presentation.sku,
+      kg: presentation.kg,
       productName: product.name,
       presentationLabel: presentation.label,
       price: presentation.price,
@@ -64,5 +67,5 @@ export function useOrder() {
     return ['Pedido para Rancho San Carlos y La Cremería San Carlos', ...rows, ...footer].join('\n')
   }
 
-  return { lines, itemCount, total, hasQuotes, add, increase, decrease, remove, clear, summary }
+  return { lines, itemCount, total, totalKg, hasQuotes, add, increase, decrease, remove, clear, summary }
 }

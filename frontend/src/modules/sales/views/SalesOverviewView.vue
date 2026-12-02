@@ -4,9 +4,11 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
-import { UiBadge, UiBasePage, UiCard, UiChip, UiLoadError, UiMetric, UiTable, UiToast } from '../../../shared/components'
+import { UiAlert, UiBadge, UiBasePage, UiCard, UiChip, UiLoadError, UiMetric, UiTable, UiToast } from '../../../shared/components'
 import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
 import { getSummary, listOrders } from '../api/salesApi'
+import { getWebOrdersSummary } from '../api/webOrdersApi'
+import type { WebOrdersSummary } from '../types/webOrders'
 import { deliveryLabels, statusLabels, statusTone } from '../data/labels'
 import type { OrderStatus, OrderSummary, SalesSummary } from '../types/sales'
 
@@ -19,6 +21,7 @@ const summary = ref<SalesSummary | null>(null)
 const orders = ref<OrderSummary[] | null>(null)
 const filter = ref<OrderStatus | 'all'>('all')
 const error = ref('')
+const webSummary = ref<WebOrdersSummary | null>(null)
 
 const rows = computed(() => (orders.value ?? []).filter((order) => filter.value === 'all' || order.status === filter.value))
 const columns = [
@@ -34,7 +37,11 @@ async function load(): Promise<void> {
   error.value = ''
   try {
     // El resumen en dinero es administrativo.
-    ;[summary.value, orders.value] = await Promise.all([can('payments.view') ? getSummary() : null, listOrders()])
+    ;[summary.value, orders.value, webSummary.value] = await Promise.all([
+      can('payments.view') ? getSummary() : null,
+      listOrders(),
+      can('sales.cheese') ? getWebOrdersSummary() : null,
+    ])
   } catch (cause) {
     error.value = getApiErrorMessage(cause)
   }
@@ -54,6 +61,9 @@ onMounted(async () => {
     <template #actions>
       <div class="panel-toolbar">
         <RouterLink class="btn" :to="{ name: 'sale-new' }">Nueva venta</RouterLink>
+        <RouterLink v-if="can('sales.cheese')" class="btn secondary" :to="{ name: 'web-orders' }">
+          Pedidos de la página<template v-if="webSummary?.pending"> ({{ webSummary.pending }})</template>
+        </RouterLink>
         <RouterLink class="btn secondary" :to="{ name: 'customers' }">Clientes</RouterLink>
       </div>
     </template>
@@ -70,6 +80,10 @@ onMounted(async () => {
           <UiMetric label="Encargos pendientes" :value="summary.pendingOrders" :description="summary.dueSoon ? `${summary.dueSoon} por entregar en 2 días o vencidos` : 'Ninguno por vencer'" />
         </UiCard>
       </div>
+
+      <UiAlert v-if="webSummary?.pending" tone="warning" :title="`${webSummary.pending} ${webSummary.pending === 1 ? 'pedido' : 'pedidos'} de la página por confirmar`">
+        <RouterLink class="panel-link" :to="{ name: 'web-orders' }">Abrir la bandeja</RouterLink> para confirmarlos y apartar el queso.
+      </UiAlert>
 
       <UiCard title="Pedidos" description="Los encargos pendientes y los pedidos de los últimos 90 días.">
         <div class="panel-chips" role="group" aria-label="Estado">

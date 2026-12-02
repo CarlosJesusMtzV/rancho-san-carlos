@@ -110,7 +110,7 @@ CREATE TABLE web_orders (
     CONSTRAINT ck_web_orders_total CHECK (total_kg > 0),
     CONSTRAINT ck_web_orders_shipping CHECK (shipping_cost IS NULL OR shipping_cost >= 0),
     CONSTRAINT ck_web_orders_handoff CHECK (handoff IS NULL OR handoff IN ('pickup', 'shipped')),
-    CONSTRAINT ck_web_orders_confirmed CHECK (web_status NOT IN ('confirmed', 'completed') OR (scheduled_date IS NOT NULL AND order_id IS NOT NULL)),
+    CONSTRAINT ck_web_orders_confirmed CHECK ((web_status NOT IN ('confirmed', 'completed') OR scheduled_date IS NOT NULL) AND (web_status <> 'completed' OR order_id IS NOT NULL)),
     CONSTRAINT ck_web_orders_completed CHECK ((web_status = 'completed') = (handoff IS NOT NULL)),
     CONSTRAINT ck_web_orders_record_status CHECK (status IN (0, 1)),
     CONSTRAINT fk_web_orders_customer_id FOREIGN KEY (customer_id) REFERENCES customers (id),

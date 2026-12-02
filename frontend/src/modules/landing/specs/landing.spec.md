@@ -18,7 +18,11 @@ Página pública en `/`, fuera de `MainLayout`: tiene encabezado y pie propios. 
 - Cabritos: dos presentaciones, en pie (`GAN-CAB`) y en canal (`CAB-CAN`). Becerros: solo en pie (`GAN-BEC`), con edad promedio de 8 meses y peso aproximado de 150 kg.
 - Canasta y panela se describen como de leche de cabra, de la ordeña del rancho y de productores de la región (no «solo propia»); el asadero, como queso de leche de vaca comprado a un proveedor, nunca como propio ni de cabra. Los becerros, como ganado para carne vendido vivo.
 - Sin sellos ni nombres de autoridades o normas (SINIIGA, SENASICA, NOM) mientras el rancho no tenga la certificación correspondiente; el pie muestra compromisos propios.
-- El pedido no se envía: «Copiar resumen» deja el texto en el portapapeles. La pantalla lo dice explícitamente.
+- «Apartar mi pedido» pide nombre, teléfono, correo opcional, fecha (solo de más de 4 a 10 kg, de hoy a 2 días), entrega (recoger en Castaños, o envío a Monclova o Frontera con más de 6 kg) y notas; lo envía a `POST /api/public/cheese-orders` y muestra el **folio**. El carrito se vacía al enviarlo.
+- El aviso «Cómo apartamos» cambia con los kilos: hasta 4 kg se aparta para hoy; de 4 a 10 kg el cliente elige fecha; con más de 10 kg el rancho pone la fecha.
+- El ganado no se envía: va en las notas («También me interesa: …») y se puede «Copiar resumen» para cotizarlo.
+- «¿Ya hiciste un pedido? Consulta su estado»: folio y teléfono muestran el estado y el mensaje del rancho.
+- Campo trampa oculto (`website`) contra envíos automáticos; la API además limita los envíos por IP.
 - La trazabilidad se anuncia como demostración mientras no exista la API.
 - Fotos propias del rancho (2026-12-01), recortadas a 3:2, con color y nitidez ajustados y la letra chica de la etiqueta (RFC, domicilio, teléfono) difuminada, en `frontend/public/img/`: `queso-canasta.jpg`, `queso-panela.jpg`, `queso-asadero.jpg`, `cabritos.jpg`, `becerros.jpg` y `hero.jpg` (opcional). Si falta una foto de producto se muestra el emblema «SC»; sin `hero.jpg` queda el patrón de semidesierto. No se enlazan imágenes de terceros.
 - Clases CSS con prefijo `lp-` en `styles/landing.css`; colores y fuentes desde los tokens `--color-*`, `--brand-*` y `--font-*`. El sello impreso usa colores fijos. La etiqueta de ejemplo del queso se quitó el 2026-12-01.

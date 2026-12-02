@@ -391,7 +391,18 @@ dialog.lp-order { width: min(520px, calc(100% - 32px)); border-top: 4px solid va
 .lp-order-qty button.lp-order-remove { border-color: transparent; padding: 0 8px; color: var(--destructive-text); font-weight: 600; font-size: 14px; }
 dialog.lp-order p.lp-order-total { display: flex; justify-content: space-between; margin: 0 0 8px; font-size: 16px; color: var(--color-text-primary); }
 dialog.lp-order p.lp-order-hint { margin: 0 0 16px; }
-dialog.lp-order .row { margin-top: 20px; }
+dialog.lp-order .row { margin-top: 20px; flex-wrap: wrap; }
+.lp-order-form { display: grid; gap: 12px; margin-top: 12px; }
+.lp-order-delivery { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lp-order-delivery legend { font-weight: 600; margin-bottom: 4px; }
+.lp-order-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.lp-order-link { margin: 16px 0 0; }
+.lp-order-link button { background: none; border: 0; padding: 8px 0; color: var(--color-text-primary); text-decoration: underline; font: inherit; cursor: pointer; min-height: 44px; }
+.lp-order-folio { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 16px; padding: 16px; border: 1px dashed var(--brand-ocre); border-radius: 10px; text-align: center; }
+.lp-order-folio span { font-size: 14px; color: var(--color-text-secondary); }
+.lp-order-folio strong { font-family: var(--font-display); font-size: 24px; letter-spacing: .04em; }
+.lp-order-status { padding: 12px 16px; border-radius: 10px; background: var(--color-background-secondary); }
+.lp-order-status p { margin: 4px 0; }
 
 @media (max-width: 992px) {
   .lp-header-inner { grid-template-columns: 1fr; justify-items: center; gap: 4px; padding: 10px 16px; }

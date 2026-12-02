@@ -1,0 +1,302 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+
+import { getApiErrorMessage } from '../../../shared/api/errors'
+import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard, UiChip, UiDialog, UiField, UiLoadError, UiMetric, UiRadio, UiToast } from '../../../shared/components'
+import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
+import { cancelWebOrder, completeWebOrder, confirmWebOrder, listWebOrders, rejectWebOrder } from '../api/webOrdersApi'
+import { formatQuantity, paymentOptions } from '../data/labels'
+import type { PaymentMethod } from '../types/sales'
+import type { WebOrder, WebOrderStatus } from '../types/webOrders'
+
+const toast = ref<InstanceType<typeof UiToast> | null>(null)
+const today = todayIso()
+const orders = ref<WebOrder[] | null>(null)
+const error = ref('')
+type Filter = 'open' | WebOrderStatus | 'closed'
+const filter = ref<Filter>('open')
+
+const statusLabel: Record<WebOrderStatus, string> = {
+  pending: 'Por confirmar',
+  confirmed: 'Confirmado',
+  completed: 'Concluido',
+  rejected: 'Rechazado',
+  cancelled: 'Cancelado',
+}
+const statusTone = (status: WebOrderStatus) =>
+  status === 'pending' ? 'warning' : status === 'confirmed' ? 'info' : status === 'completed' ? 'success' : 'danger'
+
+const counts = computed(() => {
+  const list = orders.value ?? []
+  return {
+    pending: list.filter((order) => order.status === 'pending').length,
+    confirmed: list.filter((order) => order.status === 'confirmed').length,
+    dueToday: list.filter((order) => order.status === 'confirmed' && (order.scheduledDate ?? '') <= today).length,
+  }
+})
+const rows = computed(() =>
+  (orders.value ?? []).filter((order) => {
+    if (filter.value === 'open') return order.status === 'pending' || order.status === 'confirmed'
+    if (filter.value === 'closed') return order.status === 'rejected' || order.status === 'cancelled'
+    return order.status === filter.value
+  }),
+)
+
+async function load(): Promise<void> {
+  error.value = ''
+  try {
+    orders.value = await listWebOrders()
+  } catch (cause) {
+    error.value = getApiErrorMessage(cause)
+  }
+}
+onMounted(load)
+
+// ------------------------------------------------------------- Ventana de acción
+type Action = 'confirm' | 'complete' | 'reject' | 'cancel'
+const dialog = reactive({
+  open: false,
+  action: 'confirm' as Action,
+  order: null as WebOrder | null,
+  date: '',
+  shipping: '',
+  notes: '',
+  handoff: 'pickup' as 'pickup' | 'shipped',
+  payment: 'cash' as PaymentMethod,
+  saving: false,
+  error: '',
+})
+const dialogTitle = computed(() => {
+  const folio = dialog.order?.folio ?? ''
+  return { confirm: `Confirmar ${folio}`, complete: `Concluir ${folio}`, reject: `Rechazar ${folio}`, cancel: `Cancelar ${folio}` }[dialog.action]
+})
+
+function openAction(order: WebOrder, action: Action): void {
+  Object.assign(dialog, {
+    open: true,
+    action,
+    order,
+    error: '',
+    notes: '',
+    shipping: order.shippingCost?.toString() ?? '',
+    date: action === 'complete' ? today : order.totalKg <= 4 ? today : order.requestedDate ?? '',
+    handoff: order.deliveryType === 'delivery' ? 'shipped' : 'pickup',
+    payment: 'cash',
+  })
+}
+
+async function save(): Promise<void> {
+  const order = dialog.order
+  if (!order || dialog.saving) return
+  dialog.error = ''
+  dialog.saving = true
+  try {
+    let result: WebOrder
+    if (dialog.action === 'confirm') {
+      if (!dialog.date) throw new Error('Pon la fecha en que quedará el pedido.')
+      if (order.deliveryType === 'delivery' && dialog.shipping.trim() === '') throw new Error(`Pon el costo del envío a ${order.deliveryCity}.`)
+      result = await confirmWebOrder(order.id, {
+        scheduledDate: dialog.date,
+        shippingCost: order.deliveryType === 'delivery' ? Number(dialog.shipping) : null,
+        responseNotes: dialog.notes.trim() || null,
+      })
+    } else if (dialog.action === 'complete') {
+      result = await completeWebOrder(order.id, { handoff: dialog.handoff, paymentMethod: dialog.payment, deliveredOn: dialog.date || null })
+    } else if (dialog.action === 'reject') {
+      if (!dialog.notes.trim()) throw new Error('Escribe el motivo; el cliente lo verá al consultar su folio.')
+      result = await rejectWebOrder(order.id, dialog.notes.trim())
+    } else {
+      result = await cancelWebOrder(order.id, dialog.notes.trim() || null)
+    }
+    orders.value = (orders.value ?? []).map((item) => (item.id === result.id ? result : item))
+    dialog.open = false
+    const message = {
+      confirm: result.orderId ? `${result.folio} confirmado y apartado en el pedido ${result.orderId}.` : `${result.folio} confirmado; el queso se aparta al entregar.`,
+      complete: `${result.folio} concluido: la venta quedó registrada.`,
+      reject: `${result.folio} rechazado.`,
+      cancel: `${result.folio} cancelado.`,
+    }[dialog.action]
+    toast.value?.show(message)
+  } catch (cause) {
+    dialog.error = cause instanceof Error && !('isAxiosError' in cause) ? cause.message : getApiErrorMessage(cause)
+  } finally {
+    dialog.saving = false
+  }
+}
+
+const handoffLabel = (order: WebOrder) => (order.handoff === 'shipped' ? `Se envió a ${order.deliveryCity}` : 'Se dejó aquí')
+const kg = (value: number) => `${value.toLocaleString('es-MX', { maximumFractionDigits: 3 })} kg`
+const receivedAt = (value: string) => new Date(value).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const maxDate = computed(() => {
+  const day = new Date(`${today}T12:00:00`)
+  day.setDate(day.getDate() + 60)
+  return day.toISOString().slice(0, 10)
+})
+</script>
+
+<template>
+  <UiBasePage fluid title="Pedidos de la página" description="Lo que piden los clientes desde el sitio: confirma y aparta, y al entregar márcalo como dejado aquí o enviado.">
+    <template #actions>
+      <div class="panel-toolbar">
+        <UiButton variant="secondary" @click="load">Actualizar</UiButton>
+        <RouterLink class="btn secondary" :to="{ name: 'sales' }">Ventas</RouterLink>
+      </div>
+    </template>
+
+    <UiLoadError v-if="error" :message="error" @retry="load" />
+    <p v-else-if="!orders" aria-busy="true">Cargando…</p>
+
+    <div v-else class="stack">
+      <div class="panel-metrics">
+        <UiCard metric><UiMetric label="Por confirmar" :value="counts.pending" description="Llegaron de la página" /></UiCard>
+        <UiCard metric><UiMetric label="Confirmados" :value="counts.confirmed" description="Apartados, por entregar" /></UiCard>
+        <UiCard metric><UiMetric label="Para hoy" :value="counts.dueToday" description="Confirmados con fecha de hoy o antes" /></UiCard>
+      </div>
+
+      <div class="panel-chips" role="group" aria-label="Estado">
+        <UiChip :pressed="filter === 'open'" @click="filter = 'open'">Por atender</UiChip>
+        <UiChip :pressed="filter === 'pending'" @click="filter = 'pending'">Por confirmar</UiChip>
+        <UiChip :pressed="filter === 'confirmed'" @click="filter = 'confirmed'">Confirmados</UiChip>
+        <UiChip :pressed="filter === 'completed'" @click="filter = 'completed'">Concluidos</UiChip>
+        <UiChip :pressed="filter === 'closed'" @click="filter = 'closed'">Rechazados y cancelados</UiChip>
+      </div>
+
+      <p v-if="rows.length === 0" class="panel-muted">No hay pedidos con este filtro.</p>
+
+      <div class="web-orders">
+        <UiCard v-for="order in rows" :key="order.id" class="web-order">
+          <header class="web-order-head">
+            <div>
+              <strong class="web-order-folio">{{ order.folio }}</strong>
+              <span class="panel-muted"> · {{ receivedAt(order.receivedAt) }}</span>
+            </div>
+            <UiBadge :tone="statusTone(order.status)">{{ statusLabel[order.status] }}</UiBadge>
+          </header>
+
+          <p class="web-order-customer">
+            <strong>{{ order.customerName }}</strong> · <a class="panel-link" :href="`tel:${order.phone.replace(/[^0-9+]/g, '')}`">{{ order.phone }}</a>
+            <template v-if="order.email"> · {{ order.email }}</template>
+          </p>
+
+          <ul class="web-order-lines">
+            <li v-for="line in order.lines" :key="line.productId">
+              <span>{{ line.productName }}</span>
+              <span>{{ formatQuantity(line.quantity, line.saleUnit) }}<template v-if="line.saleUnit === 'piece'"> ({{ kg(line.kg) }})</template></span>
+              <span>{{ formatMoney(line.total) }}</span>
+            </li>
+          </ul>
+          <p class="web-order-total">
+            <span>{{ kg(order.totalKg) }}<template v-if="order.shippingCost !== null"> · envío {{ formatMoney(order.shippingCost) }}</template></span>
+            <strong>{{ formatMoney(order.total) }}</strong>
+          </p>
+
+          <dl class="web-order-facts">
+            <div><dt>Regla</dt><dd>{{ order.rule }}</dd></div>
+            <div>
+              <dt>Entrega</dt>
+              <dd>{{ order.deliveryType === 'delivery' ? `Envío a ${order.deliveryCity}: ${order.deliveryAddress}` : 'Recoge en el rancho' }}</dd>
+            </div>
+            <div v-if="order.requestedDate"><dt>Pidió para</dt><dd>{{ formatDate(order.requestedDate) }}</dd></div>
+            <div v-if="order.scheduledDate">
+              <dt>Fecha acordada</dt>
+              <dd>
+                {{ formatDate(order.scheduledDate) }}
+                <UiBadge v-if="order.status === 'confirmed' && order.scheduledDate < today" tone="danger">vencido</UiBadge>
+                <UiBadge v-else-if="order.status === 'confirmed' && order.scheduledDate === today" tone="warning">hoy</UiBadge>
+              </dd>
+            </div>
+            <div v-if="order.customerNotes"><dt>Notas del cliente</dt><dd>{{ order.customerNotes }}</dd></div>
+            <div v-if="order.responseNotes"><dt>Respuesta</dt><dd>{{ order.responseNotes }}</dd></div>
+            <div v-if="order.status === 'completed'"><dt>Cierre</dt><dd>{{ handoffLabel(order) }}</dd></div>
+            <div v-if="order.orderId">
+              <dt>Venta</dt>
+              <dd><RouterLink class="panel-link" :to="{ name: 'sale', params: { id: order.orderId } }">Pedido {{ order.orderId }}</RouterLink></dd>
+            </div>
+            <div v-else-if="order.status === 'confirmed'"><dt>Queso</dt><dd>No alcanzaba al confirmar: se aparta al entregar.</dd></div>
+          </dl>
+
+          <div v-if="order.status === 'pending' || order.status === 'confirmed'" class="panel-toolbar">
+            <template v-if="order.status === 'pending'">
+              <UiButton @click="openAction(order, 'confirm')">Confirmar y apartar</UiButton>
+              <UiButton variant="secondary" @click="openAction(order, 'reject')">Rechazar</UiButton>
+            </template>
+            <template v-else>
+              <UiButton @click="openAction(order, 'complete')">{{ order.deliveryType === 'delivery' ? 'Se envió / se entregó' : 'Se dejó aquí' }}</UiButton>
+              <UiButton variant="secondary" @click="openAction(order, 'cancel')">Cancelar</UiButton>
+            </template>
+          </div>
+        </UiCard>
+      </div>
+    </div>
+
+    <UiDialog v-model="dialog.open" :title="dialogTitle">
+      <form v-if="dialog.order" id="web-order-action" class="stack" novalidate @submit.prevent="save">
+        <p class="panel-muted">{{ dialog.order.customerName }} · {{ kg(dialog.order.totalKg) }} · {{ formatMoney(dialog.order.total) }}</p>
+
+        <template v-if="dialog.action === 'confirm'">
+          <UiField v-model="dialog.date" label="Fecha en que queda" type="date" :min="today" :max="maxDate" :hint="dialog.order.rule" required />
+          <UiField
+            v-if="dialog.order.deliveryType === 'delivery'"
+            v-model="dialog.shipping"
+            label="Costo del envío"
+            type="number"
+            min="0"
+            step="0.01"
+            inputmode="decimal"
+            :hint="`A ${dialog.order.deliveryCity}: ${dialog.order.deliveryAddress}`"
+            required
+          />
+          <UiField v-model="dialog.notes" as="textarea" label="Mensaje para el cliente (opcional)" maxlength="255" rows="2" hint="Lo ve al consultar su folio." />
+          <p class="panel-muted">Si hay queso, se aparta ya en un encargo de ventas; si no alcanza, se aparta al entregar.</p>
+        </template>
+
+        <template v-else-if="dialog.action === 'complete'">
+          <fieldset class="web-order-radios">
+            <legend>¿Cómo se entregó?</legend>
+            <UiRadio v-model="dialog.handoff" name="handoff" value="pickup" label="Se dejó aquí (lo recogió)" />
+            <UiRadio v-if="dialog.order.deliveryType === 'delivery'" v-model="dialog.handoff" name="handoff" value="shipped" :label="`Se envió a ${dialog.order.deliveryCity}`" />
+          </fieldset>
+          <UiField v-model="dialog.payment" as="select" label="Forma de pago" :options="paymentOptions" />
+          <UiField v-model="dialog.date" label="Fecha de entrega" type="date" :max="today" />
+        </template>
+
+        <UiField
+          v-else
+          v-model="dialog.notes"
+          as="textarea"
+          :label="dialog.action === 'reject' ? 'Motivo para el cliente' : 'Motivo (opcional)'"
+          maxlength="255"
+          rows="3"
+          :hint="dialog.action === 'cancel' && dialog.order.orderId ? `También se cancela el pedido ${dialog.order.orderId} y se libera el queso.` : 'Lo ve al consultar su folio.'"
+        />
+
+        <UiAlert v-if="dialog.error" tone="danger" title="No se guardó">{{ dialog.error }}</UiAlert>
+      </form>
+      <template #actions>
+        <UiButton type="submit" form="web-order-action" :loading="dialog.saving" :variant="dialog.action === 'reject' || dialog.action === 'cancel' ? 'danger' : 'primary'">
+          {{ { confirm: 'Confirmar', complete: 'Concluir', reject: 'Rechazar', cancel: 'Cancelar pedido' }[dialog.action] }}
+        </UiButton>
+        <UiButton variant="secondary" @click="dialog.open = false">Cerrar</UiButton>
+      </template>
+    </UiDialog>
+
+    <UiToast ref="toast" />
+  </UiBasePage>
+</template>
+
+<style scoped>
+.web-orders { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.web-order-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.web-order-folio { font-family: var(--font-display); letter-spacing: .03em; }
+.web-order-customer { margin: 8px 0; }
+.web-order-lines { list-style: none; margin: 0; padding: 0; }
+.web-order-lines li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--color-border); font-size: 14px; }
+.web-order-total { display: flex; justify-content: space-between; margin: 8px 0; }
+.web-order-facts { display: grid; gap: 6px; margin: 0 0 12px; font-size: 14px; }
+.web-order-facts div { display: grid; grid-template-columns: 120px 1fr; gap: 8px; }
+.web-order-facts dt { color: var(--color-text-secondary); }
+.web-order-facts dd { margin: 0; }
+.web-order-radios { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+.web-order-radios legend { font-weight: 600; margin-bottom: 4px; }
+</style>

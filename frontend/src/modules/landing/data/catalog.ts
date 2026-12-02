@@ -23,8 +23,8 @@ export const products: Product[] = [
     image: '/img/queso-canasta.jpg',
     imageAlt: 'Rueda de queso canasta de cabra con el relieve del cesto',
     presentations: [
-      { id: 'rueda-4-5', sku: 'QSO-CAN', label: 'Rueda de 4.5 kg', price: 540 },
-      { id: 'rueda-5', sku: 'QSO-CAN', label: 'Rueda de 5 kg', price: 600 },
+      { id: 'rueda-4-5', sku: 'QSO-CAN', label: 'Rueda de 4.5 kg', price: 540, kg: 4.5 },
+      { id: 'rueda-5', sku: 'QSO-CAN', label: 'Rueda de 5 kg', price: 600, kg: 5 },
     ],
   },
   {
@@ -40,7 +40,7 @@ export const products: Product[] = [
     priceLabel: '$120 MXN por pieza',
     image: '/img/queso-panela.jpg',
     imageAlt: 'Queso panela artesanal rebanado sobre tabla de madera',
-    presentations: [{ id: 'pieza-1kg', sku: 'QSO-PAN', label: 'Pieza de 1 kg', price: 120 }],
+    presentations: [{ id: 'pieza-1kg', sku: 'QSO-PAN', label: 'Pieza de 1 kg', price: 120, kg: 1 }],
   },
   {
     id: 'queso-asadero',
@@ -55,7 +55,7 @@ export const products: Product[] = [
     priceLabel: '$80 MXN por pieza',
     image: '/img/queso-asadero.jpg',
     imageAlt: 'Queso asadero en pieza de 500 gramos',
-    presentations: [{ id: 'pieza-500g', sku: 'QSO-ASA', label: 'Pieza de 500 g', price: 80 }],
+    presentations: [{ id: 'pieza-500g', sku: 'QSO-ASA', label: 'Pieza de 500 g', price: 80, kg: 0.5 }],
   },
   {
     id: 'cabritos',
@@ -71,8 +71,8 @@ export const products: Product[] = [
     image: '/img/cabritos.jpg',
     imageAlt: 'Cabritos del hato de Rancho San Carlos',
     presentations: [
-      { id: 'en-pie', sku: 'GAN-CAB', label: 'Cabrito en pie', price: null },
-      { id: 'en-canal', sku: 'CAB-CAN', label: 'Cabrito en canal', price: null },
+      { id: 'en-pie', sku: 'GAN-CAB', label: 'Cabrito en pie', price: null, kg: null },
+      { id: 'en-canal', sku: 'CAB-CAN', label: 'Cabrito en canal', price: null, kg: null },
     ],
   },
   {
@@ -88,6 +88,6 @@ export const products: Product[] = [
     priceLabel: 'Cotización en pie',
     image: '/img/becerros.jpg',
     imageAlt: 'Becerros en los corrales de Rancho San Carlos',
-    presentations: [{ id: 'en-pie', sku: 'GAN-BEC', label: 'Becerro en pie', price: null }],
+    presentations: [{ id: 'en-pie', sku: 'GAN-BEC', label: 'Becerro en pie', price: null, kg: null }],
   },
 ]

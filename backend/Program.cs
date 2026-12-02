@@ -112,7 +112,19 @@ builder.Services.AddScoped<MilkingService>();
 builder.Services.AddScoped<CheeseService>();
 builder.Services.AddScoped<SlaughterService>();
 builder.Services.AddScoped<SalesService>();
+builder.Services.AddScoped<TecNM.Api.Modules.WebOrders.WebOrdersService>();
 builder.Services.AddDbContext<TecNMDbContext>(options => options.UseNpgsql(connectionString));
+// Pedidos desde la página (sin sesión): pocas peticiones por cliente para frenar abusos.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(TecNM.Api.Modules.WebOrders.PublicWebOrdersController.RateLimitPolicy, context =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            context.Request.Headers["X-Forwarded-For"].ToString().Split(',')[0].Trim() is { Length: > 0 } forwarded
+                ? forwarded
+                : context.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 8, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
+});
 builder.Services.AddCors(options => options.AddPolicy(FrontendCors, policy =>
     policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
 
@@ -122,6 +134,7 @@ app.UseExceptionHandler();
 
 app.UseHttpsRedirection();
 app.UseCors(FrontendCors);
+app.UseRateLimiter();
 
 // Defensa contra peticiones de otros sitios: lo que modifica datos solo se acepta del propio origen.
 app.Use(async (context, next) =>

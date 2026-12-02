@@ -15,6 +15,8 @@ public sealed partial class TecNMDbContext(DbContextOptions<TecNMDbContext> opti
     public DbSet<CalfSaleCandidate> CalfSaleCandidates => Set<CalfSaleCandidate>();
     public DbSet<KidSaleCandidate> KidSaleCandidates => Set<KidSaleCandidate>();
     public DbSet<SupplyMovement> SupplyMovements => Set<SupplyMovement>();
+    public DbSet<WebOrder> WebOrders => Set<WebOrder>();
+    public DbSet<WebOrderItem> WebOrderItems => Set<WebOrderItem>();
     public DbSet<SupplyStock> SupplyStock => Set<SupplyStock>();
     public DbSet<SupplyType> SupplyTypes => Set<SupplyType>();
     public DbSet<Supply> Supplies => Set<Supply>();

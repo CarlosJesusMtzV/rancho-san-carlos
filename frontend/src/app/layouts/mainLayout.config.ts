@@ -66,6 +66,7 @@ export const sidebarNavigation: NavigationItem[] = [
     label: 'Ventas',
     children: [
       { label: 'Pedidos', to: '/panel/ventas' },
+      { label: 'Pedidos de la página', to: '/panel/ventas/pedidos-web' },
       { label: 'Nueva venta', to: '/panel/ventas/nueva' },
       { label: 'Clientes', to: '/panel/ventas/clientes' },
     ],

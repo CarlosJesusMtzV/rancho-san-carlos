@@ -24,6 +24,7 @@ public sealed class WebOrderItemConfiguration : IEntityTypeConfiguration<WebOrde
         builder.ToTable("web_order_items");
         builder.Property(item => item.Quantity).HasPrecision(10, 3);
         builder.Property(item => item.AvailableQuantity).HasPrecision(10, 3);
+        builder.Ignore(item => item.PendingWeight);
         builder.HasOne(item => item.Product).WithMany().HasForeignKey(item => item.ProductId);
         builder.HasQueryFilter(item => item.DeletedAt == null);
     }

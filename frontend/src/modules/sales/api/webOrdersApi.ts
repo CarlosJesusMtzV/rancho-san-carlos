@@ -1,5 +1,5 @@
 import { http } from '../../../shared/api/http'
-import type { CompleteWebOrderInput, ConfirmWebOrderInput, OfferWebOrderInput, WebOrder, WebOrderChoice, WebOrdersSummary, WebOrderStatus } from '../types/webOrders'
+import type { CompleteWebOrderInput, ConfirmWebOrderInput, OfferWebOrderInput, WebOrder, WebOrderChoice, WebOrdersSummary, WebOrderStatus, WebOrderWeight } from '../types/webOrders'
 
 const base = '/web-orders'
 
@@ -33,4 +33,8 @@ export async function offerWebOrder(id: number, input: OfferWebOrderInput): Prom
 
 export async function chooseWebOrder(id: number, choice: WebOrderChoice): Promise<WebOrder> {
   return (await http.post<WebOrder>(`${base}/${id}/choice`, { choice })).data
+}
+
+export async function weighWebOrder(id: number, weights: WebOrderWeight[]): Promise<WebOrder> {
+  return (await http.post<WebOrder>(`${base}/${id}/weights`, { weights })).data
 }

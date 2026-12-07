@@ -16,9 +16,14 @@ export function lineKg(line: OrderLine): number {
   return line.byKg && line.mode === 'kg' ? line.quantity : line.quantity * line.kg
 }
 
-/** Importe estimado: lo que se vende por kilo, precio × kg; lo demás, precio × piezas. */
+/** Canasta pedida por pieza: no tiene precio hasta pesarla (el rancho avisa cuánto pesó y cuánto cuesta). */
+export function weighLater(line: OrderLine): boolean {
+  return line.byKg && line.mode === 'piece'
+}
+
+/** Importe estimado: lo que se vende por kilo, precio × kg; lo demás, precio × piezas. La canasta por pieza no suma. */
 export function lineTotal(line: OrderLine): number {
-  if (line.price === null) return 0
+  if (line.price === null || weighLater(line)) return 0
   return line.byKg ? line.price * lineKg(line) : line.price * line.quantity
 }
 
@@ -32,6 +37,8 @@ export function useOrder() {
   const total = computed(() => lines.value.reduce((sum, line) => sum + lineTotal(line), 0))
   const totalKg = computed(() => Math.round(lines.value.reduce((sum, line) => sum + lineKg(line), 0) * 1000) / 1000)
   const hasQuotes = computed(() => lines.value.some((line) => line.price === null))
+  /** Hay canasta por pieza: su precio se decide al pesarla. */
+  const hasWeighLater = computed(() => lines.value.some(weighLater))
 
   function priceFor(sku: string, fallback: number | null): number | null {
     return sku in prices.value ? (prices.value[sku] ?? null) : fallback
@@ -105,17 +112,19 @@ export function useOrder() {
     if (line.byKg) {
       return line.mode === 'kg'
         ? `${line.quantity} kg de ${line.productName.toLowerCase()}`
-        : `${line.quantity} × ${line.productName} (unos ${line.kg} kg c/u)`
+        : `${line.quantity} ${line.quantity === 1 ? 'pieza' : 'piezas'} de ${line.productName.toLowerCase()} (peso por confirmar)`
     }
     return `${line.quantity} × ${line.productName}`
   }
 
   function summary(): string {
-    const rows = lines.value.map((line) => (line.price === null ? `• ${line.presentationLabel}` : `• ${describe(line)} — ${formatPrice(lineTotal(line))}`))
-    const footer = [`Total estimado: ${formatPrice(total.value)}`]
+    const rows = lines.value.map((line) =>
+      line.price === null ? `• ${line.presentationLabel}` : weighLater(line) ? `• ${describe(line)} — precio según el peso` : `• ${describe(line)} — ${formatPrice(lineTotal(line))}`,
+    )
+    const footer = [`Total estimado: ${formatPrice(total.value)}${hasWeighLater.value ? ' más la canasta por pieza, que se cobra según lo que pese' : ''}`]
     if (hasQuotes.value) footer.push('El ganado se cotiza por separado.')
     return ['Pedido para Rancho San Carlos y La Cremería San Carlos', ...rows, ...footer].join('\n')
   }
 
-  return { lines, itemCount, total, totalKg, hasQuotes, add, increase, decrease, setMode, setKg, remove, clear, summary, setPrices, describe }
+  return { lines, itemCount, total, totalKg, hasQuotes, hasWeighLater, add, increase, decrease, setMode, setKg, remove, clear, summary, setPrices, describe }
 }

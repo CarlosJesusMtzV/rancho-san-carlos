@@ -57,6 +57,11 @@ public sealed class WebOrderItem : AuditableEntity
     public short? Pieces { get; set; }
     /// <summary>Lo que había de este queso cuando el rancho propuso opciones.</summary>
     public decimal? AvailableQuantity { get; set; }
+    /// <summary>Canasta por pieza: false mientras Quantity es el estimado (5 kg por pieza); true cuando el rancho anotó el peso real.</summary>
+    public bool Weighed { get; set; }
+
+    /// <summary>Canasta por pieza que aún no se pesa: no tiene precio.</summary>
+    public bool PendingWeight => Pieces is not null && !Weighed;
 
     public Product Product { get; set; } = null!;
 }

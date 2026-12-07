@@ -216,6 +216,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         var scheduled = ValidDate(request.ScheduledDate ?? order.RequestedDate ?? RanchClock.Today);
         SetShipping(order, request.ShippingCost);
         order.ResponseNotes = ValidNotes(request.ResponseNotes);
+        ApplyWeights(order, request.Weights, required: false);
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
             await ConfirmAndReserveAsync(order, scheduled, cancellationToken);
@@ -225,6 +226,91 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
 
         await NotifyAsync(order, cancellationToken);
         return await DetailAsync(order, cancellationToken);
+    }
+
+    /// <summary>
+    /// Anota lo que pesó la canasta pedida por pieza de un pedido confirmado. Si ya estaba apartada en un encargo,
+    /// el encargo se ajusta al peso real. El cliente ve el precio en la página.
+    /// </summary>
+    public async Task<WebOrderDetail> WeighAsync(int id, WeighWebOrderRequest request, CancellationToken cancellationToken)
+    {
+        var order = await LoadAsync(id, cancellationToken);
+        if (order.WebStatus != WebOrder.Confirmed)
+        {
+            throw ApiException.Conflict("El peso se anota al confirmar o en un pedido confirmado.");
+        }
+
+        if (!ActiveItems(order).Any(item => item.Pieces is not null))
+        {
+            throw ApiException.Conflict("Este pedido no lleva canasta por pieza.");
+        }
+
+        ApplyWeights(order, request.Weights, required: true, allowWeighed: true);
+        await SyncReservationAsync(order, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        await NotifyAsync(order, cancellationToken);
+        return await DetailAsync(order, cancellationToken);
+    }
+
+    /// <summary>
+    /// Pone el peso real a la canasta por pieza (todas las piezas del renglón juntas). Con required, cada renglón sin pesar
+    /// debe traer su peso; allowWeighed permite corregir uno ya pesado.
+    /// </summary>
+    private static void ApplyWeights(WebOrder order, IReadOnlyList<WebOrderWeight>? weights, bool required, bool allowWeighed = false)
+    {
+        var byProduct = new Dictionary<int, decimal>();
+        foreach (var weight in weights ?? [])
+        {
+            if (weight.Kg is null)
+            {
+                continue;
+            }
+
+            var item = ActiveItems(order).FirstOrDefault(line => line.ProductId == weight.ProductId && line.Pieces is not null)
+                ?? throw ApiException.BadRequest("Solo se pesa la canasta pedida por pieza.");
+            var pieces = item.Pieces!.Value;
+            var kg = weight.Kg.Value;
+            if (kg <= 0 || kg > pieces * 12m || decimal.Round(kg, 3) != kg)
+            {
+                throw ApiException.Unprocessable($"El peso de {pieces} {(pieces == 1 ? "pieza" : "piezas")} va de 0.001 a {pieces * 12m:0} kg con tres decimales como máximo.");
+            }
+
+            if (item.Weighed && !allowWeighed)
+            {
+                continue;
+            }
+
+            byProduct[item.ProductId] = kg;
+        }
+
+        foreach (var item in ActiveItems(order).Where(line => line.Pieces is not null))
+        {
+            if (byProduct.TryGetValue(item.ProductId, out var kg))
+            {
+                item.Quantity = kg;
+                item.Weighed = true;
+            }
+            else if (required && !item.Weighed)
+            {
+                throw ApiException.BadRequest(item.Pieces == 1
+                    ? $"Anota cuánto pesó la pieza de {item.Product.Name.ToLowerInvariant()} para cobrarla."
+                    : $"Anota cuánto pesaron las {item.Pieces} piezas de {item.Product.Name.ToLowerInvariant()} para cobrarlas.");
+            }
+        }
+
+        order.TotalKg = ActiveItems(order).Sum(item => ItemKg(item.Product, item.Quantity));
+    }
+
+    /// <summary>Si el pedido ya tiene encargo en ventas, lo vuelve a repartir con las cantidades actuales (p. ej. el peso real).</summary>
+    private async Task SyncReservationAsync(WebOrder order, CancellationToken cancellationToken)
+    {
+        if (order.OrderId is not int orderId)
+        {
+            return;
+        }
+
+        var lines = await AllocateAsync(order, cancellationToken, throwIfShort: true, ownOrderId: orderId);
+        await sales.UpdateOrderAsync(orderId, OrderRequest(order, lines!, order.ScheduledDate, null) with { OrderDate = null }, cancellationToken);
     }
 
     /// <summary>No alcanza: guarda lo que hay de cada queso y el día propuesto; el cliente elige en la página o por WhatsApp.</summary>
@@ -457,6 +543,14 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
             throw ApiException.Unprocessable("Este pedido era para recoger; márcalo como «Se dejó aquí».");
         }
 
+        // La canasta por pieza se cobra con su peso real.
+        var hadPending = ActiveItems(order).Any(item => item.PendingWeight);
+        ApplyWeights(order, request.Weights, required: true);
+        if (hadPending)
+        {
+            await SyncReservationAsync(order, cancellationToken);
+        }
+
         var deliveredOn = request.DeliveredOn ?? RanchClock.Today;
         if (order.OrderId is int orderId)
         {
@@ -575,13 +669,29 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
     }
 
     /// <summary>Reparte lo pedido entre las existencias, de lo más viejo a lo más nuevo. Null si no alcanza.</summary>
-    private async Task<List<OrderLineRequest>?> AllocateAsync(WebOrder order, CancellationToken cancellationToken, bool throwIfShort)
+    private async Task<List<OrderLineRequest>?> AllocateAsync(WebOrder order, CancellationToken cancellationToken, bool throwIfShort, int? ownOrderId = null)
     {
         var productIds = ActiveItems(order).Select(item => item.ProductId).ToList();
         var stock = await db.CheeseStock.AsNoTracking()
-            .Where(item => productIds.Contains(item.ProductId) && item.Available > 0)
+            .Where(item => productIds.Contains(item.ProductId))
             .OrderBy(item => item.EntryDate).ThenBy(item => item.Code)
             .ToListAsync(cancellationToken);
+        // Al reacomodar un encargo, lo que ese mismo encargo ya apartaba vuelve a contar como disponible.
+        if (ownOrderId is int own)
+        {
+            var reserved = await db.OrderItems.AsNoTracking()
+                .Where(item => item.OrderId == own && (item.CheeseBatchOutputId != null || item.CheesePurchaseId != null))
+                .Select(item => new { item.CheeseBatchOutputId, item.CheesePurchaseId, item.Quantity })
+                .ToListAsync(cancellationToken);
+            foreach (var entry in stock)
+            {
+                entry.Available += reserved
+                    .Where(item => entry.Source == CheeseStock.FromBatch ? item.CheeseBatchOutputId == entry.SourceId : item.CheesePurchaseId == entry.SourceId)
+                    .Sum(item => item.Quantity);
+            }
+        }
+
+        stock = stock.Where(item => item.Available > 0).ToList();
         var prices = await db.Products.AsNoTracking().Where(product => productIds.Contains(product.Id))
             .ToDictionaryAsync(product => product.Id, cancellationToken);
         var lines = new List<OrderLineRequest>();
@@ -737,7 +847,12 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         var availableKg = order.WebStatus == WebOrder.Offered ? items.Sum(item => ItemKg(item.Product, item.AvailableQuantity ?? 0)) : (decimal?)null;
         var lines = items.Select(item => new PublicOrderLineStatus(item.Product.Name, item.Product.SaleUnit, item.Quantity, ItemKg(item.Product, item.Quantity), item.Pieces,
             order.WebStatus == WebOrder.Offered ? item.AvailableQuantity : null,
-            order.WebStatus == WebOrder.Offered ? ItemKg(item.Product, item.AvailableQuantity ?? 0) : null)).ToList();
+            order.WebStatus == WebOrder.Offered ? ItemKg(item.Product, item.AvailableQuantity ?? 0) : null,
+            item.Product.UnitPrice,
+            item.PendingWeight || item.Product.UnitPrice is null ? null : decimal.Round(item.Quantity * item.Product.UnitPrice.Value, 2),
+            item.PendingWeight)).ToList();
+        var pendingWeight = lines.Any(line => line.PendingWeight);
+        decimal? total = pendingWeight || lines.Any(line => line.Total is null) ? null : lines.Sum(line => line.Total!.Value) + (order.ShippingCost ?? 0);
         var confirmed = order.DeliveryType == Order.HomeDelivery
             ? $"Confirmado para el {order.ScheduledDate:dd/MM/yyyy}, envío a {order.DeliveryCity} con costo de ${order.ShippingCost:0.##}."
             : $"Confirmado y apartado: pásalo a recoger a Castaños el {order.ScheduledDate:dd/MM/yyyy}.";
@@ -756,11 +871,15 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
             confirmed += $" Es lo que faltaba de tu pedido {parent}.";
         }
 
+        confirmed += pendingWeight
+            ? " El precio de la canasta por pieza se decide al pesarla: te avisamos cuánto pesó y cuánto cuesta."
+            : total is { } amount ? $" Total: ${amount:#,0.00}." : "";
+
         var message = order.WebStatus switch
         {
             WebOrder.Pending => order.RequestedDate is { } day
-                ? $"Recibimos tu pedido para el {day:dd/MM/yyyy}. Te confirmamos por teléfono o WhatsApp."
-                : "Recibimos tu pedido. Te confirmamos por teléfono o WhatsApp.",
+                ? $"Recibimos tu pedido para el {day:dd/MM/yyyy}. Te confirmamos por teléfono o WhatsApp.{(pendingWeight ? " La canasta por pieza se cobra según lo que pese." : "")}"
+                : $"Recibimos tu pedido. Te confirmamos por teléfono o WhatsApp.{(pendingWeight ? " La canasta por pieza se cobra según lo que pese." : "")}",
             WebOrder.Offered => $"Por ahora no nos alcanza para todo: tenemos {Kg(availableKg ?? 0)} de {Kg(order.TotalKg)}. Elige si quieres lo que hay ahora y el resto el {order.OfferDate:dd/MM/yyyy}, todo junto el {order.OfferDate:dd/MM/yyyy} o solo lo que hay.",
             WebOrder.Confirmed => confirmed,
             WebOrder.Completed => order.Handoff == WebOrder.HandoffShipped ? "Tu pedido se envió. ¡Gracias!" : "Tu pedido se entregó. ¡Gracias!",
@@ -769,7 +888,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         };
         return new PublicOrderStatus(order.Folio, order.WebStatus, StatusLabel(order), order.TotalKg, order.DeliveryType, order.DeliveryCity,
             order.RequestedDate, order.ScheduledDate, order.ShippingCost, order.ResponseNotes, message, lines,
-            order.OfferDate, availableKg, order.OfferChoice, order.OriginalKg, followUp, parent);
+            order.OfferDate, availableKg, order.OfferChoice, order.OriginalKg, followUp, parent, total, pendingWeight);
     }
 
     private async Task<WebOrderDetail> DetailAsync(WebOrder order, CancellationToken cancellationToken) =>
@@ -793,7 +912,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
             var isOpen = order.WebStatus is WebOrder.Pending or WebOrder.Offered;
             var lines = ActiveItems(order).Select(item => new WebOrderLine(item.ProductId, item.Product.Sku, item.Product.Name, item.Product.SaleUnit, item.Quantity,
                     ItemKg(item.Product, item.Quantity), item.Product.UnitPrice, decimal.Round(item.Quantity * (item.Product.UnitPrice ?? 0), 2), item.Pieces,
-                    isOpen ? stock.GetValueOrDefault(item.ProductId) : null, order.WebStatus == WebOrder.Offered ? item.AvailableQuantity : null))
+                    isOpen ? stock.GetValueOrDefault(item.ProductId) : null, order.WebStatus == WebOrder.Offered ? item.AvailableQuantity : null, item.PendingWeight))
                 .ToList();
             var parent = related.FirstOrDefault(item => item.Id == order.ParentId)?.Folio;
             var followUp = related.FirstOrDefault(item => item.ParentId == order.Id)?.Folio;
@@ -801,7 +920,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
             return new WebOrderDetail(order.Id, order.Folio, order.CreatedAt, order.CustomerName, order.Phone, order.Email, order.DeliveryType, order.DeliveryCity,
                 order.DeliveryAddress, order.RequestedDate, order.TotalKg, lines.Sum(line => line.Total) + (order.ShippingCost ?? 0), order.WebStatus,
                 order.ScheduledDate, order.ShippingCost, order.Handoff, order.CustomerNotes, order.ResponseNotes, order.CustomerId, order.OrderId, lines,
-                order.OfferDate, order.OfferChoice, order.OriginalKg, parent, followUp, isShort);
+                order.OfferDate, order.OfferChoice, order.OriginalKg, parent, followUp, isShort, lines.Any(line => line.PendingWeight));
         }).ToList();
     }
 

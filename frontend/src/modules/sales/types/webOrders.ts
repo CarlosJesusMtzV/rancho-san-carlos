@@ -19,6 +19,8 @@ export interface WebOrderLine {
   available: number | null
   /** Lo que había al proponer opciones. */
   offeredQuantity: number | null
+  /** Canasta por pieza sin pesar: quantity y total son el estimado de 5 kg por pieza. */
+  pendingWeight: boolean
 }
 
 export interface WebOrder {
@@ -50,6 +52,14 @@ export interface WebOrder {
   followUpFolio: string | null
   /** Por confirmar y no alcanza la existencia. */
   short: boolean
+  /** Falta pesar la canasta por pieza (el total es aproximado). */
+  pendingWeight: boolean
+}
+
+/** Peso real de la canasta por pieza de un renglón. */
+export interface WebOrderWeight {
+  productId: number
+  kg: number
 }
 
 export interface WebOrdersSummary {
@@ -69,10 +79,12 @@ export interface ConfirmWebOrderInput {
   scheduledDate: string | null
   shippingCost: number | null
   responseNotes: string | null
+  weights?: WebOrderWeight[]
 }
 
 export interface CompleteWebOrderInput {
   handoff: 'pickup' | 'shipped'
   paymentMethod: PaymentMethod
   deliveredOn: string | null
+  weights?: WebOrderWeight[]
 }

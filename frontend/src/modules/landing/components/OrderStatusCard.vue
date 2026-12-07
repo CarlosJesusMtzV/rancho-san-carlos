@@ -23,8 +23,10 @@ function formatDay(value: string | null): string {
   return value ? new Date(`${value}T12:00:00`).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }) : ''
 }
 
+const money = (value: number) => value.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })
+
 function amount(line: PublicOrderLineStatus, quantity: number, pieces: number | null): string {
-  if (pieces) return `${pieces} ${pieces === 1 ? 'pieza' : 'piezas'} (unos ${kg(quantity)})`
+  if (pieces) return `${pieces} ${pieces === 1 ? 'pieza' : 'piezas'}${line.pendingWeight ? '' : ` (pesaron ${kg(quantity)})`}`
   if (line.saleUnit === 'kg') return kg(quantity)
   return `${quantity} ${quantity === 1 ? 'pieza' : 'piezas'}`
 }
@@ -57,7 +59,13 @@ const hasSome = computed(() => (props.order.availableKg ?? 0) > 0)
         <span>
           {{ amount(line, line.quantity, line.pieces) }}
           <template v-if="order.status === 'offered'"> · <strong>{{ availableText(line) }}</strong></template>
+          <template v-else-if="line.pendingWeight"> · <strong>precio según el peso</strong></template>
+          <template v-else-if="line.total !== null"> · {{ money(line.total) }}</template>
         </span>
+      </li>
+      <li v-if="order.status !== 'offered' && (order.total !== null || order.pendingWeight)" class="order-status-total">
+        <span>Total<template v-if="order.shippingCost"> (con envío de {{ money(order.shippingCost) }})</template></span>
+        <strong>{{ order.total !== null ? money(order.total) : 'Te avisamos al pesar la canasta' }}</strong>
       </li>
     </ul>
 
@@ -81,6 +89,7 @@ const hasSome = computed(() => (props.order.availableKg ?? 0) > 0)
 .order-status { display: grid; gap: 10px; }
 .order-status-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.92rem; }
 .order-status-lines li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px dashed color-mix(in srgb, currentColor 20%, transparent); padding-bottom: 4px; }
+.order-status-total { border-bottom: 0 !important; padding-top: 4px; font-size: 1rem; }
 .order-status-choices { display: grid; gap: 8px; }
 .order-status-ask { margin: 0; font-weight: 700; }
 .order-status-note { margin: 0; font-size: 0.85rem; opacity: 0.8; }

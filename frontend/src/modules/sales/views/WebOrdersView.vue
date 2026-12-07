@@ -6,10 +6,10 @@ import { getApiErrorMessage } from '../../../shared/api/errors'
 import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard, UiChip, UiDialog, UiField, UiLoadError, UiMetric, UiRadio, UiToast } from '../../../shared/components'
 import { lastWebOrderEvent } from '../../../shared/realtime/panelWebOrders'
 import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
-import { cancelWebOrder, chooseWebOrder, completeWebOrder, confirmWebOrder, listWebOrders, offerWebOrder, rejectWebOrder } from '../api/webOrdersApi'
+import { cancelWebOrder, chooseWebOrder, completeWebOrder, confirmWebOrder, listWebOrders, offerWebOrder, rejectWebOrder, weighWebOrder } from '../api/webOrdersApi'
 import { formatQuantity, paymentOptions } from '../data/labels'
 import type { PaymentMethod } from '../types/sales'
-import type { WebOrder, WebOrderChoice, WebOrderLine, WebOrderStatus } from '../types/webOrders'
+import type { WebOrder, WebOrderChoice, WebOrderLine, WebOrderStatus, WebOrderWeight } from '../types/webOrders'
 
 const toast = ref<InstanceType<typeof UiToast> | null>(null)
 const today = todayIso()
@@ -65,7 +65,7 @@ watch(lastWebOrderEvent, async (event) => {
 })
 
 // ------------------------------------------------------------- Ventana de acción
-type Action = 'confirm' | 'offer' | 'choose' | 'complete' | 'reject' | 'cancel'
+type Action = 'confirm' | 'offer' | 'choose' | 'weigh' | 'complete' | 'reject' | 'cancel'
 const dialog = reactive({
   open: false,
   action: 'confirm' as Action,
@@ -76,6 +76,8 @@ const dialog = reactive({
   handoff: 'pickup' as 'pickup' | 'shipped',
   payment: 'cash' as PaymentMethod,
   choice: 'split' as WebOrderChoice,
+  /** Peso real por producto de la canasta por pieza (texto del campo). */
+  weights: {} as Record<number, string>,
   saving: false,
   error: '',
 })
@@ -85,6 +87,7 @@ const dialogTitle = computed(() => {
     confirm: `Confirmar ${folio}`,
     offer: `No alcanza: proponer opciones · ${folio}`,
     choose: `¿Qué eligió el cliente? · ${folio}`,
+    weigh: `Anotar peso · ${folio}`,
     complete: `Concluir ${folio}`,
     reject: `Rechazar ${folio}`,
     cancel: `Cancelar ${folio}`,
@@ -101,9 +104,30 @@ function openAction(order: WebOrder, action: Action): void {
     shipping: order.shippingCost?.toString() ?? '',
     date: action === 'complete' ? today : action === 'offer' ? order.offerDate ?? addDays(today, 1) : order.requestedDate ?? today,
     choice: 'split',
+    weights: Object.fromEntries(order.lines.filter((line) => line.pieces).map((line) => [line.productId, line.pendingWeight ? '' : String(line.quantity)])),
     handoff: order.deliveryType === 'delivery' ? 'shipped' : 'pickup',
     payment: 'cash',
   })
+}
+
+// Canasta por pieza: renglones que se pesan en esta ventana (al confirmar, el peso es opcional).
+const weighOptional = computed(() => dialog.action === 'confirm')
+const weighLines = computed(() => (dialog.order?.lines ?? []).filter((line) => line.pieces && (line.pendingWeight || dialog.action === 'weigh')))
+
+/** Pesos escritos; con required, cada renglón sin pesar debe llevar el suyo. */
+function readWeights(required: boolean): WebOrderWeight[] {
+  const result: WebOrderWeight[] = []
+  for (const line of weighLines.value) {
+    const text = (dialog.weights[line.productId] ?? '').trim()
+    if (!text) {
+      if (required) throw new Error(`Anota cuánto ${line.pieces === 1 ? 'pesó la pieza' : `pesaron las ${line.pieces} piezas`} de ${line.productName.toLowerCase()}.`)
+      continue
+    }
+    const kg = Number(text)
+    if (!Number.isFinite(kg) || kg <= 0) throw new Error(`El peso de ${line.productName.toLowerCase()} debe ser mayor que cero.`)
+    result.push({ productId: line.productId, kg })
+  }
+  return result
 }
 
 async function save(): Promise<void> {
@@ -120,7 +144,10 @@ async function save(): Promise<void> {
         scheduledDate: dialog.date,
         shippingCost: order.deliveryType === 'delivery' ? Number(dialog.shipping) : null,
         responseNotes: dialog.notes.trim() || null,
+        weights: readWeights(false),
       })
+    } else if (dialog.action === 'weigh') {
+      result = await weighWebOrder(order.id, readWeights(true))
     } else if (dialog.action === 'offer') {
       if (!dialog.date) throw new Error('Pon el día en que tendrás lo que falta.')
       if (order.deliveryType === 'delivery' && dialog.shipping.trim() === '') throw new Error(`Pon el costo del envío a ${order.deliveryCity}.`)
@@ -132,7 +159,7 @@ async function save(): Promise<void> {
     } else if (dialog.action === 'choose') {
       result = await chooseWebOrder(order.id, dialog.choice)
     } else if (dialog.action === 'complete') {
-      result = await completeWebOrder(order.id, { handoff: dialog.handoff, paymentMethod: dialog.payment, deliveredOn: dialog.date || null })
+      result = await completeWebOrder(order.id, { handoff: dialog.handoff, paymentMethod: dialog.payment, deliveredOn: dialog.date || null, weights: readWeights(true) })
     } else if (dialog.action === 'reject') {
       if (!dialog.notes.trim()) throw new Error('Escribe el motivo; el cliente lo verá al consultar su folio.')
       result = await rejectWebOrder(order.id, dialog.notes.trim())
@@ -149,6 +176,7 @@ async function save(): Promise<void> {
       choose: result.followUpFolio
         ? `${result.folio} confirmado con lo que hay; lo que falta quedó en ${result.followUpFolio}.`
         : `${result.folio} confirmado según lo que eligió el cliente.`,
+      weigh: `${result.folio}: peso anotado; el cliente ya ve el precio (${formatMoney(result.total)}).`,
       complete: `${result.folio} concluido: la venta quedó registrada.`,
       reject: `${result.folio} rechazado.`,
       cancel: `${result.folio} cancelado.`,
@@ -174,10 +202,16 @@ function whatsappText(order: WebOrder): string {
       const day = order.offerDate ? formatDate(order.offerDate) : ''
       return `Hola ${name}, de tu pedido ${order.folio} no nos alcanza para todo (${have}). ¿Cómo lo quieres? 1) Lo que hay ahora y el resto el ${day}. 2) Todo junto el ${day}. 3) Solo lo que hay. Contéstanos aquí o elige en la página con tu folio.${notes}`
     }
-    case 'confirmed':
+    case 'confirmed': {
+      // Con la canasta pesada se manda cuánto pesó y cuánto cuesta; si no, que el precio va según el peso.
+      const weighed = order.lines.filter((line) => line.pieces && !line.pendingWeight).map((line) => `${line.productName}: ${line.pieces} ${line.pieces === 1 ? 'pieza' : 'piezas'}, pesaron ${kg(line.kg)} (${formatMoney(line.total)})`)
+      const price = order.pendingWeight
+        ? ' La canasta por pieza se cobra según lo que pese; te avisamos al pesarla.'
+        : `${weighed.length ? ` ${weighed.join('; ')}.` : ''} Total: ${formatMoney(order.total)}.`
       return order.deliveryType === 'delivery'
-        ? `Hola ${name}, tu pedido ${order.folio} quedó confirmado para el ${date}, con envío a ${order.deliveryCity} (${formatMoney(order.shippingCost ?? 0)}). Total aproximado: ${formatMoney(order.total)}.${notes}`
-        : `Hola ${name}, tu pedido ${order.folio} quedó confirmado y apartado. Pásalo a recoger a Castaños el ${date}. Total aproximado: ${formatMoney(order.total)}.${notes}`
+        ? `Hola ${name}, tu pedido ${order.folio} quedó confirmado para el ${date}, con envío a ${order.deliveryCity} (${formatMoney(order.shippingCost ?? 0)}).${price}${notes}`
+        : `Hola ${name}, tu pedido ${order.folio} quedó confirmado y apartado. Pásalo a recoger a Castaños el ${date}.${price}${notes}`
+    }
     case 'completed':
       return `¡Gracias ${name}! Tu pedido ${order.folio} ${order.handoff === 'shipped' ? 'ya va en camino' : 'quedó entregado'}. La Cremería San Carlos.`
     case 'rejected':
@@ -273,9 +307,13 @@ const maxDate = computed(() => {
           <ul class="web-order-lines">
             <li v-for="line in order.lines" :key="line.productId">
               <span>{{ line.productName }}</span>
-              <span v-if="line.pieces">{{ line.pieces }} {{ line.pieces === 1 ? 'pieza' : 'piezas' }} (unos {{ kg(line.kg) }})</span>
+              <span v-if="line.pieces">
+                {{ line.pieces }} {{ line.pieces === 1 ? 'pieza' : 'piezas' }}
+                <template v-if="line.pendingWeight"> · <UiBadge tone="warning">Falta pesar</UiBadge></template>
+                <template v-else> · pesaron {{ kg(line.kg) }}</template>
+              </span>
               <span v-else>{{ formatQuantity(line.quantity, line.saleUnit) }}<template v-if="line.saleUnit === 'piece'"> ({{ kg(line.kg) }})</template></span>
-              <span>{{ formatMoney(line.total) }}</span>
+              <span>{{ line.pendingWeight ? `≈ ${formatMoney(line.total)}` : formatMoney(line.total) }}</span>
               <span v-if="order.status === 'offered' && line.offeredQuantity !== null && line.offeredQuantity < line.quantity" class="web-order-stock">
                 Al proponer había {{ lineAmount(line, line.offeredQuantity) }}
               </span>
@@ -286,7 +324,10 @@ const maxDate = computed(() => {
           </ul>
           <p class="web-order-total">
             <span>{{ kg(order.totalKg) }}<template v-if="order.shippingCost !== null"> · envío {{ formatMoney(order.shippingCost) }}</template></span>
-            <strong>{{ formatMoney(order.total) }}</strong>
+            <strong>{{ order.pendingWeight ? `≈ ${formatMoney(order.total)}` : formatMoney(order.total) }}</strong>
+          </p>
+          <p v-if="order.pendingWeight && order.status !== 'cancelled' && order.status !== 'rejected'" class="panel-muted web-order-note">
+            La canasta por pieza va con 5 kg por pieza como estimado. El cliente ve «precio según el peso» hasta que anotes cuánto pesó.
           </p>
 
           <dl class="web-order-facts">
@@ -340,7 +381,9 @@ const maxDate = computed(() => {
               <UiButton variant="secondary" @click="openAction(order, 'cancel')">Cancelar</UiButton>
             </template>
             <template v-else>
-              <UiButton @click="openAction(order, 'complete')">{{ order.deliveryType === 'delivery' ? 'Se envió / se entregó' : 'Se dejó aquí' }}</UiButton>
+              <UiButton v-if="order.pendingWeight" @click="openAction(order, 'weigh')">Anotar peso</UiButton>
+              <UiButton v-else-if="order.lines.some((line) => line.pieces)" variant="secondary" @click="openAction(order, 'weigh')">Corregir peso</UiButton>
+              <UiButton :variant="order.pendingWeight ? 'secondary' : 'primary'" @click="openAction(order, 'complete')">{{ order.deliveryType === 'delivery' ? 'Se envió / se entregó' : 'Se dejó aquí' }}</UiButton>
               <UiButton variant="secondary" @click="openAction(order, 'cancel')">Cancelar</UiButton>
             </template>
           </div>
@@ -350,7 +393,7 @@ const maxDate = computed(() => {
 
     <UiDialog v-model="dialog.open" :title="dialogTitle">
       <form v-if="dialog.order" id="web-order-action" class="stack" novalidate @submit.prevent="save">
-        <p class="panel-muted">{{ dialog.order.customerName }} · {{ kg(dialog.order.totalKg) }} · {{ formatMoney(dialog.order.total) }}</p>
+        <p class="panel-muted">{{ dialog.order.customerName }} · {{ dialog.order.pendingWeight ? '≈ ' : '' }}{{ kg(dialog.order.totalKg) }} · {{ dialog.order.pendingWeight ? '≈ ' : '' }}{{ formatMoney(dialog.order.total) }}</p>
 
         <template v-if="dialog.action === 'confirm'">
           <UiField
@@ -374,6 +417,22 @@ const maxDate = computed(() => {
             required
           />
           <UiField v-model="dialog.notes" as="textarea" label="Mensaje para el cliente (opcional)" maxlength="255" rows="2" hint="Lo ve al consultar su folio." />
+          <fieldset v-if="weighLines.length" class="web-order-radios">
+            <legend>{{ weighOptional ? 'Peso de la canasta (si ya la pesaste)' : 'Peso de la canasta' }}</legend>
+            <UiField
+              v-for="line in weighLines"
+              :key="line.productId"
+              v-model="dialog.weights[line.productId]"
+              :label="`${line.productName}: ${line.pieces} ${line.pieces === 1 ? 'pieza' : 'piezas'} (kg en total)`"
+              type="number"
+              min="0.001"
+              step="0.001"
+              inputmode="decimal"
+              :required="!weighOptional"
+              :hint="weighOptional ? 'Si aún no la pesas, déjalo vacío y anótalo después con «Anotar peso».' : `Precio: ${formatMoney(line.unitPrice ?? 0)} el kilo. El cliente ve el total en la página.`"
+            />
+          </fieldset>
+
           <p class="panel-muted">Si hay queso, se aparta ya en un encargo de ventas; si no alcanza, se aparta al entregar.</p>
         </template>
 
@@ -413,7 +472,41 @@ const maxDate = computed(() => {
           <p class="panel-muted">Lo que hay se vuelve a contar al guardar. Si elige dividirlo, lo que falta queda como otro pedido con el mismo folio y «-R».</p>
         </template>
 
+        <template v-else-if="dialog.action === 'weigh'">
+          <fieldset v-if="weighLines.length" class="web-order-radios">
+            <legend>{{ weighOptional ? 'Peso de la canasta (si ya la pesaste)' : 'Peso de la canasta' }}</legend>
+            <UiField
+              v-for="line in weighLines"
+              :key="line.productId"
+              v-model="dialog.weights[line.productId]"
+              :label="`${line.productName}: ${line.pieces} ${line.pieces === 1 ? 'pieza' : 'piezas'} (kg en total)`"
+              type="number"
+              min="0.001"
+              step="0.001"
+              inputmode="decimal"
+              :required="!weighOptional"
+              :hint="weighOptional ? 'Si aún no la pesas, déjalo vacío y anótalo después con «Anotar peso».' : `Precio: ${formatMoney(line.unitPrice ?? 0)} el kilo. El cliente ve el total en la página.`"
+            />
+          </fieldset>
+        </template>
+
         <template v-else-if="dialog.action === 'complete'">
+          <fieldset v-if="weighLines.length" class="web-order-radios">
+            <legend>{{ weighOptional ? 'Peso de la canasta (si ya la pesaste)' : 'Peso de la canasta' }}</legend>
+            <UiField
+              v-for="line in weighLines"
+              :key="line.productId"
+              v-model="dialog.weights[line.productId]"
+              :label="`${line.productName}: ${line.pieces} ${line.pieces === 1 ? 'pieza' : 'piezas'} (kg en total)`"
+              type="number"
+              min="0.001"
+              step="0.001"
+              inputmode="decimal"
+              :required="!weighOptional"
+              :hint="weighOptional ? 'Si aún no la pesas, déjalo vacío y anótalo después con «Anotar peso».' : `Precio: ${formatMoney(line.unitPrice ?? 0)} el kilo. El cliente ve el total en la página.`"
+            />
+          </fieldset>
+
           <fieldset class="web-order-radios">
             <legend>¿Cómo se entregó?</legend>
             <UiRadio v-model="dialog.handoff" name="handoff" value="pickup" label="Se dejó aquí (lo recogió)" />
@@ -437,7 +530,7 @@ const maxDate = computed(() => {
       </form>
       <template #actions>
         <UiButton type="submit" form="web-order-action" :loading="dialog.saving" :variant="dialog.action === 'reject' || dialog.action === 'cancel' ? 'danger' : 'primary'">
-          {{ { confirm: 'Confirmar', offer: 'Guardar propuesta', choose: 'Guardar y confirmar', complete: 'Concluir', reject: 'Rechazar', cancel: 'Cancelar pedido' }[dialog.action] }}
+          {{ { confirm: 'Confirmar', offer: 'Guardar propuesta', choose: 'Guardar y confirmar', weigh: 'Guardar peso', complete: 'Concluir', reject: 'Rechazar', cancel: 'Cancelar pedido' }[dialog.action] }}
         </UiButton>
         <UiButton variant="secondary" @click="dialog.open = false">Cerrar</UiButton>
       </template>
@@ -461,6 +554,7 @@ const maxDate = computed(() => {
 .web-order-facts dd { margin: 0; }
 .web-order-radios { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
 .web-order-radios legend { font-weight: 600; margin-bottom: 4px; }
+.web-order-note { margin: 0; font-size: 0.86rem; }
 .web-order-stock { grid-column: 1 / -1; font-size: 13px; color: var(--color-text-secondary); }
 .web-order-stock--short { color: var(--color-danger-text); font-weight: 600; }
 </style>

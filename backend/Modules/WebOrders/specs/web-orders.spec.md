@@ -43,6 +43,19 @@ Los kilos se cuentan así: canasta en kg, panela 1 kg por pieza, asadero 0.5 kg 
 
 Estados: `pending` → (`offered` →) `confirmed` → `completed`; o `rejected` / `cancelled`.
 
+## Canasta por pieza: precio según el peso
+
+- La canasta pedida por pieza no tiene peso fijo. En la página dice «Precio a decidir por el peso» y no suma al total
+  estimado; el carrito cuenta «2 kg + 1 pieza de canasta». Por dentro se apartan 5 kg por pieza como estimado
+  (`web_order_items.weighed = false`).
+- El rancho anota el peso real (todas las piezas del renglón juntas) al confirmar, si ya la pesó, o después con
+  «Anotar peso» (`POST /api/web-orders/{id}/weights {weights: [{productId, kg}]}`; se puede corregir). Es obligatorio
+  para concluir (`complete` acepta `weights`). Si ya había encargo en ventas, se reparte de nuevo con el peso real.
+- Al pesarla, `quantity` pasa a ser el peso real y el cliente ve en su folio cuánto pesó, el importe de cada queso y el
+  total con envío (`PublicOrderStatus.total`; `null` y `pendingWeight` mientras falta pesar). El mensaje de WhatsApp
+  del panel lleva lo que pesó y el total.
+- Solo la canasta por pieza: la panela (1 kg) y el asadero (medio kilo) siguen con precio por pieza.
+
 ## Cuando no alcanza
 
 1. En la bandeja, un pedido por confirmar muestra «Solo hay …» por queso y el aviso «No alcanza la existencia».

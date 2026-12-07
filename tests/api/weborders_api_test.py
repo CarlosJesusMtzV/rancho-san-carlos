@@ -134,6 +134,39 @@ s, d = call('POST', f"/web-orders/{md['id']}/complete", {'handoff': 'shipped', '
 s, b = call('POST', f"/web-orders/{bg['id']}/complete", {'handoff': 'pickup', 'paymentMethod': 'cash'}); check(s == 409 and 'No alcanza' in det(b), 'W15 sin queso no se concluye (complemento)', b)
 s, b = pub('GET', f"/public/cheese-orders/{mid['folio']}?phone=8665550101"); check(b['statusLabel'] == 'Enviado', 'W14 el cliente ve «Enviado»', b)
 
+# Canasta por pieza: precio según el peso hasta que el rancho la pesa (W26)
+_, rules_now = call('GET', '/public/cheese-orders/rules', public=True)
+can_price = next(p for p in rules_now['products'] if p['sku'] == 'QSO-CAN')['unitPrice']
+s, b = pub('GET', f"/public/cheese-orders/{pz['folio']}?phone=8669990000")
+check(b['pendingWeight'] is True and b['total'] is None and b['lines'][0]['total'] is None and b['lines'][0]['pendingWeight'] is True and 'se decide al pesarla' in b['message'], 'W26 sin pesar: el cliente ve «precio según el peso»', b)
+s, b = call('POST', f"/web-orders/{pzd['id']}/complete", {'handoff': 'pickup', 'paymentMethod': 'cash'}); check(s == 400 and 'pesaron las 3 piezas' in det(b), 'W26 no se entrega sin el peso', b)
+s, b = call('POST', f"/web-orders/{pzd['id']}/weights", {'weights': [{'productId': own['QSO-CAN'], 'kg': 0}]}); check(s == 422, 'W26 peso en cero', b)
+s, b = call('POST', f"/web-orders/{pzd['id']}/weights", {'weights': [{'productId': own['QSO-PAN'], 'kg': 3}]}); check(s == 400, 'W26 solo se pesa la canasta por pieza', b)
+s, w = call('POST', f"/web-orders/{pzd['id']}/weights", {'weights': [{'productId': own['QSO-CAN'], 'kg': 14.6}]})
+check(s == 200 and w['pendingWeight'] is False and w['totalKg'] == 14.6 and w['lines'][0]['quantity'] == 14.6 and w['lines'][0]['pieces'] == 3, 'W26 peso anotado', w)
+s, b = pub('GET', f"/public/cheese-orders/{pz['folio']}?phone=8669990000")
+check(b['pendingWeight'] is False and b['total'] == round(14.6 * can_price, 2) and 'Total:' in b['message'], 'W26 el cliente ve cuánto pesó y cuánto cuesta', b)
+
+# Pesar después de apartar: el encargo se ajusta al peso real (W27)
+_, d2 = call('POST', '/milking/days', {'collectionDate': iso(today), 'totalLiters': 100, 'goatIds': [g['id']]})
+call('POST', '/cheese/batches', {'milkLotId': d2['id'], 'outputs': [{'productId': own['QSO-CAN'], 'quantity': 30, 'pieces': 6}]})
+s, p2 = pub('POST', '/public/cheese-orders', base(customerName='Peso Después', phone='8661212121', items=[{'sku': 'QSO-CAN', 'pieces': 2}]))
+_, l2 = call('GET', '/web-orders?status=pending'); p2d = next(x for x in l2 if x['folio'] == p2['folio'])
+s, c2 = call('POST', f"/web-orders/{p2d['id']}/confirm", {}); check(s == 200 and c2['orderId'] and c2['pendingWeight'] is True, 'W27 confirmado y apartado sin pesar', c2)
+check(sql(f"select sum(quantity) from order_items where order_id = {c2['orderId']} and deleted_at is null").startswith('10'), 'W27 el encargo aparta el estimado (10 kg)')
+s, w2 = call('POST', f"/web-orders/{p2d['id']}/weights", {'weights': [{'productId': own['QSO-CAN'], 'kg': 9.4}]})
+check(s == 200 and w2['totalKg'] == 9.4 and w2['orderId'] == c2['orderId'], 'W27 peso anotado después', w2)
+check(sql(f"select sum(quantity) from order_items where order_id = {c2['orderId']} and deleted_at is null").startswith('9.4'), 'W27 el encargo quedó con el peso real')
+s, w3 = call('POST', f"/web-orders/{p2d['id']}/weights", {'weights': [{'productId': own['QSO-CAN'], 'kg': 9.8}]}); check(s == 200 and w3['totalKg'] == 9.8, 'W27 se puede corregir el peso', w3)
+s, done = call('POST', f"/web-orders/{p2d['id']}/complete", {'handoff': 'pickup', 'paymentMethod': 'cash'}); check(s == 200 and done['status'] == 'completed', 'W27 se entrega con el peso real', done)
+check(sql(f"select sum(quantity) from order_items where order_id = {done['orderId']} and deleted_at is null").startswith('9.8'), 'W27 la venta lleva 9.8 kg')
+# Pesar al confirmar
+s, p3 = pub('POST', '/public/cheese-orders', base(customerName='Peso Al Confirmar', phone='8663434343', items=[{'sku': 'QSO-CAN', 'pieces': 1}]))
+_, l3 = call('GET', '/web-orders?status=pending'); p3d = next(x for x in l3 if x['folio'] == p3['folio'])
+s, c3 = call('POST', f"/web-orders/{p3d['id']}/confirm", {'weights': [{'productId': own['QSO-CAN'], 'kg': 4.85}]})
+check(s == 200 and c3['pendingWeight'] is False and c3['totalKg'] == 4.85, 'W27 pesado al confirmar', c3)
+check(sql(f"select sum(quantity) from order_items where order_id = {c3['orderId']} and deleted_at is null").startswith('4.85'), 'W27 el encargo aparta el peso real')
+
 # Rechazar y cancelar
 s, r = pub('POST', '/public/cheese-orders', base(customerName='Ana', phone='8667778888'))
 _, lst = call('GET', '/web-orders?status=pending'); rid = lst[0]['id']

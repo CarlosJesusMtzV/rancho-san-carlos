@@ -83,6 +83,11 @@ export interface PublicOrderLineStatus {
   /** Lo que había cuando el rancho propuso opciones. */
   available: number | null
   availableKg: number | null
+  unitPrice: number | null
+  /** Importe del renglón; null mientras la canasta por pieza no se pesa. */
+  total: number | null
+  /** Canasta por pieza sin pesar: precio según el peso. */
+  pendingWeight: boolean
 }
 
 export interface PublicOrderStatus {
@@ -104,4 +109,7 @@ export interface PublicOrderStatus {
   originalKg: number | null
   followUpFolio: string | null
   parentFolio: string | null
+  /** Total con envío; null mientras falta pesar la canasta por pieza. */
+  total: number | null
+  pendingWeight: boolean
 }

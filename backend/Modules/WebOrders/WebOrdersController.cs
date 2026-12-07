@@ -56,6 +56,12 @@ public sealed class WebOrdersController(WebOrdersService webOrders) : Controller
     public Task<WebOrderDetail> Confirm(int id, ConfirmWebOrderRequest request, CancellationToken cancellationToken) =>
         webOrders.ConfirmAsync(id, request, cancellationToken);
 
+    /// <summary>Anota lo que pesó la canasta pedida por pieza (pedido confirmado); el cliente ve el precio.</summary>
+    [RequirePermission(Permissions.SalesCheese)]
+    [HttpPost("{id:int}/weights")]
+    public Task<WebOrderDetail> Weigh(int id, WeighWebOrderRequest request, CancellationToken cancellationToken) =>
+        webOrders.WeighAsync(id, request, cancellationToken);
+
     [RequirePermission(Permissions.SalesCheese)]
     [HttpPost("{id:int}/offer")]
     public Task<WebOrderDetail> Offer(int id, OfferWebOrderRequest request, CancellationToken cancellationToken) =>

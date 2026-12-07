@@ -155,6 +155,7 @@ Solo catálogos: 2 especies, 3 tipos de insumo (Medicamento, Vacuna, Desparasita
 | 16 | `2026-12-01-16-corral-engorda.sql` | Situación «Corral de engorda» (`BOV-ENGORDA`) para los becerros que se van a vender. No borra datos |
 | 17 | `2026-12-06-17-pedido-propuesta-faltante.sql` | Pedidos de la página cuando no alcanza: estado `offered`, `web_orders.offer_date`, `offer_choice`, `original_kg` y `parent_id`; `web_order_items.available_quantity`. No borra datos |
 | 18 | `2026-12-06-18-bitacora-auditoria.sql` | Tabla `audit_log`, función `fn_audit_log` y un trigger de bitácora por tabla. No borra datos; la bitácora empieza al aplicarla |
+| 19 | `2026-12-07-19-canasta-por-pesar.sql` | `web_order_items.weighed`: la canasta por pieza lleva 5 kg por pieza como estimado hasta que el rancho la pesa. Los pedidos cerrados quedan como pesados. No borra datos |
 
 Comprobado para cada script: aplicarlo sobre una base creada con el esquema anterior deja el mismo esquema que el `database.sql` correspondiente (comparación con `pg_dump -s`).
 

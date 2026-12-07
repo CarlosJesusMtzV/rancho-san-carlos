@@ -7,7 +7,7 @@
 #   1. Detiene backend y frontend para que nadie capture mientras tanto.
 #   2. Saca un respaldo lógico de la base 15 (respaldos/antes-postgres19-*.dump) y cuenta las filas de cada tabla.
 #   3. Crea la base 19 en un volumen nuevo (pgdata) con su usuario de réplica, y restaura ahí el respaldo.
-#   4. Aplica las migraciones que falten (17: propuesta de pedidos; 18: bitácora) y compara los conteos.
+#   4. Aplica las migraciones que falten (17: propuesta de pedidos; 18: bitácora; 19: canasta por pesar) y compara los conteos.
 #   5. Arranca todo con scripts/setup-dev.sh (réplica incluida).
 # El volumen viejo (postgres_data) NO se borra: si algo sale mal se puede volver a la versión anterior.
 set -euo pipefail
@@ -78,6 +78,7 @@ aplicar() {
 }
 [ "$tiene_17" = "1" ] || aplicar 2026-12-06-17-pedido-propuesta-faltante.sql
 [ "$(sql "SELECT to_regclass('public.audit_log') IS NOT NULL")" = "t" ] || aplicar 2026-12-06-18-bitacora-auditoria.sql
+[ "$(sql "SELECT count(*) FROM information_schema.columns WHERE table_name = 'web_order_items' AND column_name = 'weighed'")" = "1" ] || aplicar 2026-12-07-19-canasta-por-pesar.sql
 
 conteos "$DB" > "$DIR_RESPALDOS/conteos-19-$SELLO.txt"
 if diff "$DIR_RESPALDOS/conteos-15-$SELLO.txt" "$DIR_RESPALDOS/conteos-19-$SELLO.txt"; then

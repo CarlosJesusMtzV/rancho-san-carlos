@@ -4,7 +4,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { UiAlert, UiButton, UiDialog, UiField, UiRadio } from '../../../shared/components'
 import { chooseOrder, getOrderRules, lookupOrder, sendOrder } from '../api/publicOrders'
-import { formatPrice, lineKg, lineTotal } from '../composables/useOrder'
+import { formatPrice, lineKg, lineTotal, weighLater } from '../composables/useOrder'
 import { forgetOrder, loadSavedOrders, saveOrder } from '../composables/savedOrders'
 import { liveOrderStatus, watchOrderLive } from '../composables/orderLive'
 import type { OrderChoice, OrderLine, PublicOrderStatus } from '../types/catalog'
@@ -54,7 +54,13 @@ const choosing = reactive({ folio: '', errorFolio: '', error: '' })
 const cheeseLines = computed(() => props.lines.filter((line) => line.kg !== null))
 const livestockLines = computed(() => props.lines.filter((line) => line.kg === null))
 const kgText = (value: number) => `${value.toLocaleString('es-MX', { maximumFractionDigits: 3 })} kg`
-const kgLabel = computed(() => kgText(props.totalKg))
+// Kilos con precio; la canasta por pieza se cuenta en piezas porque su peso aún no se sabe.
+const canastaPieces = computed(() => cheeseLines.value.filter(weighLater).reduce((sum, line) => sum + line.quantity, 0))
+const kgLabel = computed(() => {
+  const kg = cheeseLines.value.filter((line) => !weighLater(line)).reduce((sum, line) => sum + lineKg(line), 0)
+  const parts = [kg > 0 ? kgText(Math.round(kg * 1000) / 1000) : '', canastaPieces.value ? `${canastaPieces.value} ${canastaPieces.value === 1 ? 'pieza' : 'piezas'} de canasta` : '']
+  return parts.filter(Boolean).join(' + ')
+})
 const canShip = computed(() => props.totalKg > DELIVERY_MIN_KG)
 const hasCanastaPieces = computed(() => cheeseLines.value.some((line) => line.byKg && line.mode === 'piece'))
 const cityOptions = CITIES.map((city) => ({ value: city, label: city }))
@@ -244,9 +250,11 @@ defineExpose({
             <div class="lp-order-line-text">
               <strong>{{ line.productName }}</strong>
               <span v-if="line.price === null">{{ line.presentationLabel }} · Por cotizar</span>
+              <span v-else-if="weighLater(line)">
+                {{ formatPrice(line.price) }} el kilo · <strong>Precio a decidir por el peso</strong>
+              </span>
               <span v-else-if="line.byKg">
-                {{ formatPrice(line.price) }} el kilo ·
-                {{ line.mode === 'piece' ? `unos ${kgText(lineKg(line))}` : kgText(lineKg(line)) }} ≈ <strong>{{ formatPrice(lineTotal(line)) }}</strong>
+                {{ formatPrice(line.price) }} el kilo · {{ kgText(lineKg(line)) }} ≈ <strong>{{ formatPrice(lineTotal(line)) }}</strong>
               </span>
               <span v-else>{{ formatPrice(line.price) }} la pieza de {{ line.kg === 1 ? '1 kg' : '500 g' }} · <strong>{{ formatPrice(lineTotal(line)) }}</strong></span>
             </div>
@@ -278,10 +286,10 @@ defineExpose({
         </ul>
         <p class="lp-order-total">
           <span>Total estimado<template v-if="cheeseLines.length"> · {{ kgLabel }}</template></span>
-          <strong>{{ formatPrice(total) }}</strong>
+          <strong>{{ hasCanastaPieces && total === 0 ? 'Según el peso' : formatPrice(total) }}<template v-if="hasCanastaPieces && total > 0"> + canasta</template></strong>
         </p>
         <p class="lp-order-hint">
-          <template v-if="hasCanastaPieces">Cada canasta pesa unos 5 kg; se pesa al entregar y el total puede variar.</template>
+          <template v-if="hasCanastaPieces">La canasta por pieza no tiene peso fijo: la pesamos y te avisamos cuánto pesó y cuánto cuesta.</template>
           <template v-if="hasQuotes"> El ganado se cotiza por separado y no se suma.</template>
         </p>
         <UiAlert v-if="!cheeseLines.length" tone="info" title="El ganado se cotiza por teléfono">Copia el resumen y mándalo al rancho; te llamamos con el precio.</UiAlert>
@@ -293,7 +301,7 @@ defineExpose({
 
     <!-- 2. Datos del cliente -->
     <form v-else-if="step === 'form'" id="lp-order-form" class="lp-order-form" novalidate @submit.prevent="submit">
-      <p class="lp-order-hint">{{ kgLabel }} de queso · {{ formatPrice(total) }} estimado</p>
+      <p class="lp-order-hint">{{ kgLabel }} de queso · {{ hasCanastaPieces ? (total > 0 ? `${formatPrice(total)} estimado + la canasta según su peso` : 'precio según el peso') : `${formatPrice(total)} estimado` }}</p>
       <UiField v-model="form.name" label="Nombre" autocomplete="name" maxlength="120" required />
       <UiField v-model="form.phone" label="Teléfono" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" hint="Te llamamos o escribimos a este número para confirmar." required />
       <UiField v-model="form.email" label="Correo (opcional)" type="email" autocomplete="email" maxlength="254" />

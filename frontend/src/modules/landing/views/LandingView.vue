@@ -77,9 +77,9 @@ onMounted(async () => {
     <div v-if="notice" class="lp-notice" :class="`lp-notice--${notice.status}`" role="status">
       <p>
         <strong>Tu pedido {{ notice.folio }}: {{ notice.statusLabel }}.</strong>
-        {{ notice.responseNotes ? `«${notice.responseNotes}»` : notice.message }}
+        {{ notice.status === 'offered' ? notice.message : notice.responseNotes ? `«${notice.responseNotes}»` : notice.message }}
       </p>
-      <button type="button" class="lp-btn lp-btn--small lp-btn--ink" @click="orderDialog?.showMine()">Ver mis pedidos</button>
+      <button type="button" class="lp-btn lp-btn--small lp-btn--ink" @click="orderDialog?.showMine()">{{ notice.status === 'offered' ? 'Elegir opción' : 'Ver mis pedidos' }}</button>
       <button type="button" class="lp-notice-close" aria-label="Cerrar aviso" @click="notice = null">×</button>
     </div>
 

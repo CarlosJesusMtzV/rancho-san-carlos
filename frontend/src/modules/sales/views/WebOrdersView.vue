@@ -5,10 +5,10 @@ import { RouterLink } from 'vue-router'
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard, UiChip, UiDialog, UiField, UiLoadError, UiMetric, UiRadio, UiToast } from '../../../shared/components'
 import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
-import { cancelWebOrder, completeWebOrder, confirmWebOrder, listWebOrders, rejectWebOrder } from '../api/webOrdersApi'
+import { cancelWebOrder, chooseWebOrder, completeWebOrder, confirmWebOrder, listWebOrders, offerWebOrder, rejectWebOrder } from '../api/webOrdersApi'
 import { formatQuantity, paymentOptions } from '../data/labels'
 import type { PaymentMethod } from '../types/sales'
-import type { WebOrder, WebOrderStatus } from '../types/webOrders'
+import type { WebOrder, WebOrderChoice, WebOrderLine, WebOrderStatus } from '../types/webOrders'
 
 const toast = ref<InstanceType<typeof UiToast> | null>(null)
 const today = todayIso()
@@ -19,25 +19,27 @@ const filter = ref<Filter>('open')
 
 const statusLabel: Record<WebOrderStatus, string> = {
   pending: 'Por confirmar',
+  offered: 'Esperando al cliente',
   confirmed: 'Confirmado',
   completed: 'Concluido',
   rejected: 'Rechazado',
   cancelled: 'Cancelado',
 }
 const statusTone = (status: WebOrderStatus) =>
-  status === 'pending' ? 'warning' : status === 'confirmed' ? 'info' : status === 'completed' ? 'success' : 'danger'
+  status === 'pending' || status === 'offered' ? 'warning' : status === 'confirmed' ? 'info' : status === 'completed' ? 'success' : 'danger'
 
 const counts = computed(() => {
   const list = orders.value ?? []
   return {
     pending: list.filter((order) => order.status === 'pending').length,
+    offered: list.filter((order) => order.status === 'offered').length,
     confirmed: list.filter((order) => order.status === 'confirmed').length,
     dueToday: list.filter((order) => order.status === 'confirmed' && (order.scheduledDate ?? '') <= today).length,
   }
 })
 const rows = computed(() =>
   (orders.value ?? []).filter((order) => {
-    if (filter.value === 'open') return order.status === 'pending' || order.status === 'confirmed'
+    if (filter.value === 'open') return order.status === 'pending' || order.status === 'offered' || order.status === 'confirmed'
     if (filter.value === 'closed') return order.status === 'rejected' || order.status === 'cancelled'
     return order.status === filter.value
   }),
@@ -54,7 +56,7 @@ async function load(): Promise<void> {
 onMounted(load)
 
 // ------------------------------------------------------------- Ventana de acción
-type Action = 'confirm' | 'complete' | 'reject' | 'cancel'
+type Action = 'confirm' | 'offer' | 'choose' | 'complete' | 'reject' | 'cancel'
 const dialog = reactive({
   open: false,
   action: 'confirm' as Action,
@@ -64,12 +66,20 @@ const dialog = reactive({
   notes: '',
   handoff: 'pickup' as 'pickup' | 'shipped',
   payment: 'cash' as PaymentMethod,
+  choice: 'split' as WebOrderChoice,
   saving: false,
   error: '',
 })
 const dialogTitle = computed(() => {
   const folio = dialog.order?.folio ?? ''
-  return { confirm: `Confirmar ${folio}`, complete: `Concluir ${folio}`, reject: `Rechazar ${folio}`, cancel: `Cancelar ${folio}` }[dialog.action]
+  return {
+    confirm: `Confirmar ${folio}`,
+    offer: `No alcanza: proponer opciones · ${folio}`,
+    choose: `¿Qué eligió el cliente? · ${folio}`,
+    complete: `Concluir ${folio}`,
+    reject: `Rechazar ${folio}`,
+    cancel: `Cancelar ${folio}`,
+  }[dialog.action]
 })
 
 function openAction(order: WebOrder, action: Action): void {
@@ -80,7 +90,8 @@ function openAction(order: WebOrder, action: Action): void {
     error: '',
     notes: '',
     shipping: order.shippingCost?.toString() ?? '',
-    date: action === 'complete' ? today : order.totalKg <= 4 ? today : order.requestedDate ?? '',
+    date: action === 'complete' ? today : action === 'offer' ? order.offerDate ?? addDays(today, 1) : order.requestedDate ?? today,
+    choice: 'split',
     handoff: order.deliveryType === 'delivery' ? 'shipped' : 'pickup',
     payment: 'cash',
   })
@@ -101,6 +112,16 @@ async function save(): Promise<void> {
         shippingCost: order.deliveryType === 'delivery' ? Number(dialog.shipping) : null,
         responseNotes: dialog.notes.trim() || null,
       })
+    } else if (dialog.action === 'offer') {
+      if (!dialog.date) throw new Error('Pon el día en que tendrás lo que falta.')
+      if (order.deliveryType === 'delivery' && dialog.shipping.trim() === '') throw new Error(`Pon el costo del envío a ${order.deliveryCity}.`)
+      result = await offerWebOrder(order.id, {
+        offerDate: dialog.date,
+        shippingCost: order.deliveryType === 'delivery' ? Number(dialog.shipping) : null,
+        responseNotes: dialog.notes.trim() || null,
+      })
+    } else if (dialog.action === 'choose') {
+      result = await chooseWebOrder(order.id, dialog.choice)
     } else if (dialog.action === 'complete') {
       result = await completeWebOrder(order.id, { handoff: dialog.handoff, paymentMethod: dialog.payment, deliveredOn: dialog.date || null })
     } else if (dialog.action === 'reject') {
@@ -110,9 +131,15 @@ async function save(): Promise<void> {
       result = await cancelWebOrder(order.id, dialog.notes.trim() || null)
     }
     orders.value = (orders.value ?? []).map((item) => (item.id === result.id ? result : item))
+    // Al elegir «lo que hay y el resto después» nace el complemento (folio con -R): se recarga la bandeja.
+    if (result.followUpFolio && !(orders.value ?? []).some((item) => item.folio === result.followUpFolio)) await load()
     dialog.open = false
     const message = {
       confirm: result.orderId ? `${result.folio} confirmado y apartado en el pedido ${result.orderId}.` : `${result.folio} confirmado; el queso se aparta al entregar.`,
+      offer: `${result.folio}: propuesta guardada; el cliente la ve con su folio.`,
+      choose: result.followUpFolio
+        ? `${result.folio} confirmado con lo que hay; lo que falta quedó en ${result.followUpFolio}.`
+        : `${result.folio} confirmado según lo que eligió el cliente.`,
       complete: `${result.folio} concluido: la venta quedó registrada.`,
       reject: `${result.folio} rechazado.`,
       cancel: `${result.folio} cancelado.`,
@@ -133,6 +160,11 @@ function whatsappText(order: WebOrder): string {
   switch (order.status) {
     case 'pending':
       return `Hola ${name}, recibimos tu pedido ${order.folio} de La Cremería San Carlos. En un momento te confirmamos.`
+    case 'offered': {
+      const have = order.lines.map((line) => `${line.productName}: pediste ${lineAmount(line, line.quantity)}, hay ${lineAmount(line, line.offeredQuantity ?? 0)}`).join('; ')
+      const day = order.offerDate ? formatDate(order.offerDate) : ''
+      return `Hola ${name}, de tu pedido ${order.folio} no nos alcanza para todo (${have}). ¿Cómo lo quieres? 1) Lo que hay ahora y el resto el ${day}. 2) Todo junto el ${day}. 3) Solo lo que hay. Contéstanos aquí o elige en la página con tu folio.${notes}`
+    }
     case 'confirmed':
       return order.deliveryType === 'delivery'
         ? `Hola ${name}, tu pedido ${order.folio} quedó confirmado para el ${date}, con envío a ${order.deliveryCity} (${formatMoney(order.shippingCost ?? 0)}). Total aproximado: ${formatMoney(order.total)}.${notes}`
@@ -149,6 +181,28 @@ const whatsappLink = (order: WebOrder) => {
   const digits = order.phone.replace(/\D/g, '').slice(-10)
   return `https://wa.me/52${digits}?text=${encodeURIComponent(whatsappText(order))}`
 }
+
+function addDays(iso: string, days: number): string {
+  const day = new Date(`${iso}T12:00:00`)
+  day.setDate(day.getDate() + days)
+  return day.toISOString().slice(0, 10)
+}
+
+function lineAmount(line: WebOrderLine, quantity: number): string {
+  if (line.pieces) {
+    const pieces = Math.floor(quantity / (line.quantity / line.pieces))
+    return `${pieces} ${pieces === 1 ? 'pieza' : 'piezas'}`
+  }
+  return formatQuantity(quantity, line.saleUnit)
+}
+
+const lineShort = (line: WebOrderLine) => line.available !== null && line.available < line.quantity
+const choiceLabel: Record<WebOrderChoice, string> = {
+  split: 'Lo que había y el resto después',
+  later: 'Todo junto después',
+  partial: 'Solo lo que había',
+}
+const offeredKg = (order: WebOrder) => order.lines.reduce((sum, line) => sum + (line.offeredQuantity ?? 0) * (line.quantity ? line.kg / line.quantity : 0), 0)
 
 const handoffLabel = (order: WebOrder) => (order.handoff === 'shipped' ? `Se envió a ${order.deliveryCity}` : 'Se dejó aquí')
 const kg = (value: number) => `${value.toLocaleString('es-MX', { maximumFractionDigits: 3 })} kg`
@@ -175,6 +229,7 @@ const maxDate = computed(() => {
     <div v-else class="stack">
       <div class="panel-metrics">
         <UiCard metric><UiMetric label="Por confirmar" :value="counts.pending" description="Llegaron de la página" /></UiCard>
+        <UiCard metric><UiMetric label="Esperando al cliente" :value="counts.offered" description="Les propusiste opciones" /></UiCard>
         <UiCard metric><UiMetric label="Confirmados" :value="counts.confirmed" description="Apartados, por entregar" /></UiCard>
         <UiCard metric><UiMetric label="Para hoy" :value="counts.dueToday" description="Confirmados con fecha de hoy o antes" /></UiCard>
       </div>
@@ -182,6 +237,7 @@ const maxDate = computed(() => {
       <div class="panel-chips" role="group" aria-label="Estado">
         <UiChip :pressed="filter === 'open'" @click="filter = 'open'">Por atender</UiChip>
         <UiChip :pressed="filter === 'pending'" @click="filter = 'pending'">Por confirmar</UiChip>
+        <UiChip :pressed="filter === 'offered'" @click="filter = 'offered'">Esperando al cliente</UiChip>
         <UiChip :pressed="filter === 'confirmed'" @click="filter = 'confirmed'">Confirmados</UiChip>
         <UiChip :pressed="filter === 'completed'" @click="filter = 'completed'">Concluidos</UiChip>
         <UiChip :pressed="filter === 'closed'" @click="filter = 'closed'">Rechazados y cancelados</UiChip>
@@ -210,6 +266,12 @@ const maxDate = computed(() => {
               <span v-if="line.pieces">{{ line.pieces }} {{ line.pieces === 1 ? 'pieza' : 'piezas' }} (unos {{ kg(line.kg) }})</span>
               <span v-else>{{ formatQuantity(line.quantity, line.saleUnit) }}<template v-if="line.saleUnit === 'piece'"> ({{ kg(line.kg) }})</template></span>
               <span>{{ formatMoney(line.total) }}</span>
+              <span v-if="order.status === 'offered' && line.offeredQuantity !== null && line.offeredQuantity < line.quantity" class="web-order-stock">
+                Al proponer había {{ lineAmount(line, line.offeredQuantity) }}
+              </span>
+              <span v-else-if="order.status === 'pending' && lineShort(line)" class="web-order-stock web-order-stock--short">
+                Solo hay {{ lineAmount(line, line.available ?? 0) }}
+              </span>
             </li>
           </ul>
           <p class="web-order-total">
@@ -218,7 +280,6 @@ const maxDate = computed(() => {
           </p>
 
           <dl class="web-order-facts">
-            <div><dt>Regla</dt><dd>{{ order.rule }}</dd></div>
             <div>
               <dt>Entrega</dt>
               <dd>{{ order.deliveryType === 'delivery' ? `Envío a ${order.deliveryCity}: ${order.deliveryAddress}` : 'Recoge en el rancho' }}</dd>
@@ -232,6 +293,14 @@ const maxDate = computed(() => {
                 <UiBadge v-else-if="order.status === 'confirmed' && order.scheduledDate === today" tone="warning">hoy</UiBadge>
               </dd>
             </div>
+            <div v-if="order.status === 'offered' && order.offerDate">
+              <dt>Propuesta</dt>
+              <dd>Hay {{ kg(offeredKg(order)) }} de {{ kg(order.totalKg) }}; lo que falta para el {{ formatDate(order.offerDate) }}</dd>
+            </div>
+            <div v-if="order.offerChoice && order.status !== 'offered'"><dt>Eligió</dt><dd>{{ choiceLabel[order.offerChoice] }}</dd></div>
+            <div v-if="order.originalKg"><dt>Pidió al inicio</dt><dd>{{ kg(order.originalKg) }}</dd></div>
+            <div v-if="order.followUpFolio"><dt>Lo que falta</dt><dd>Folio {{ order.followUpFolio }}</dd></div>
+            <div v-if="order.parentFolio"><dt>Complemento de</dt><dd>Folio {{ order.parentFolio }}</dd></div>
             <div v-if="order.customerNotes"><dt>Notas del cliente</dt><dd>{{ order.customerNotes }}</dd></div>
             <div v-if="order.responseNotes"><dt>Respuesta</dt><dd>{{ order.responseNotes }}</dd></div>
             <div v-if="order.status === 'completed'"><dt>Cierre</dt><dd>{{ handoffLabel(order) }}</dd></div>
@@ -245,10 +314,20 @@ const maxDate = computed(() => {
           <div class="panel-toolbar">
             <a class="btn secondary" :href="whatsappLink(order)" target="_blank" rel="noopener">Avisar por WhatsApp</a>
           </div>
-          <div v-if="order.status === 'pending' || order.status === 'confirmed'" class="panel-toolbar">
+          <UiAlert v-if="order.status === 'pending' && order.short" tone="warning" title="No alcanza la existencia">
+            Propón opciones al cliente: lo que hay ahora y el resto otro día, todo junto otro día o solo lo que hay.
+          </UiAlert>
+          <div v-if="order.status === 'pending' || order.status === 'offered' || order.status === 'confirmed'" class="panel-toolbar">
             <template v-if="order.status === 'pending'">
-              <UiButton @click="openAction(order, 'confirm')">Confirmar y apartar</UiButton>
+              <UiButton v-if="order.short" @click="openAction(order, 'offer')">No alcanza: proponer</UiButton>
+              <UiButton :variant="order.short ? 'secondary' : 'primary'" @click="openAction(order, 'confirm')">Confirmar y apartar</UiButton>
+              <UiButton v-if="!order.short" variant="secondary" @click="openAction(order, 'offer')">No alcanza: proponer</UiButton>
               <UiButton variant="secondary" @click="openAction(order, 'reject')">Rechazar</UiButton>
+            </template>
+            <template v-else-if="order.status === 'offered'">
+              <UiButton @click="openAction(order, 'choose')">Anotar lo que eligió</UiButton>
+              <UiButton variant="secondary" @click="openAction(order, 'offer')">Cambiar propuesta</UiButton>
+              <UiButton variant="secondary" @click="openAction(order, 'cancel')">Cancelar</UiButton>
             </template>
             <template v-else>
               <UiButton @click="openAction(order, 'complete')">{{ order.deliveryType === 'delivery' ? 'Se envió / se entregó' : 'Se dejó aquí' }}</UiButton>
@@ -264,7 +343,15 @@ const maxDate = computed(() => {
         <p class="panel-muted">{{ dialog.order.customerName }} · {{ kg(dialog.order.totalKg) }} · {{ formatMoney(dialog.order.total) }}</p>
 
         <template v-if="dialog.action === 'confirm'">
-          <UiField v-model="dialog.date" label="Fecha en que queda" type="date" :min="today" :max="maxDate" :hint="dialog.order.rule" required />
+          <UiField
+            v-model="dialog.date"
+            label="Fecha en que queda"
+            type="date"
+            :min="today"
+            :max="maxDate"
+            :hint="dialog.order.requestedDate ? `El cliente lo pidió para el ${formatDate(dialog.order.requestedDate)}.` : 'El cliente no pidió día.'"
+            required
+          />
           <UiField
             v-if="dialog.order.deliveryType === 'delivery'"
             v-model="dialog.shipping"
@@ -278,6 +365,42 @@ const maxDate = computed(() => {
           />
           <UiField v-model="dialog.notes" as="textarea" label="Mensaje para el cliente (opcional)" maxlength="255" rows="2" hint="Lo ve al consultar su folio." />
           <p class="panel-muted">Si hay queso, se aparta ya en un encargo de ventas; si no alcanza, se aparta al entregar.</p>
+        </template>
+
+        <template v-else-if="dialog.action === 'offer'">
+          <ul class="web-order-lines">
+            <li v-for="line in dialog.order.lines" :key="line.productId">
+              <span>{{ line.productName }}</span>
+              <span>Pidió {{ lineAmount(line, line.quantity) }}</span>
+              <span :class="{ 'web-order-stock--short': lineShort(line) }">Hay {{ lineAmount(line, Math.min(line.available ?? 0, line.quantity)) }}</span>
+            </li>
+          </ul>
+          <UiField v-model="dialog.date" label="¿Para qué día tendrás lo que falta?" type="date" :min="today" :max="maxDate" required />
+          <UiField
+            v-if="dialog.order.deliveryType === 'delivery'"
+            v-model="dialog.shipping"
+            label="Costo del envío"
+            type="number"
+            min="0"
+            step="0.01"
+            inputmode="decimal"
+            :hint="`A ${dialog.order.deliveryCity}: ${dialog.order.deliveryAddress}. Si elige dividirlo, cada envío lleva este costo.`"
+            required
+          />
+          <UiField v-model="dialog.notes" as="textarea" label="Mensaje para el cliente (opcional)" maxlength="255" rows="2" hint="Lo ve con su folio junto con las opciones." />
+          <p class="panel-muted">
+            El cliente elige en la página con su folio (o te contesta por WhatsApp y tú lo anotas): lo que hay ahora y el resto ese día, todo junto ese día o solo lo que hay.
+          </p>
+        </template>
+
+        <template v-else-if="dialog.action === 'choose'">
+          <fieldset class="web-order-radios">
+            <legend>Lo que eligió el cliente</legend>
+            <UiRadio v-model="dialog.choice" name="choice" value="split" :label="`Lo que hay ahora y el resto el ${dialog.order.offerDate ? formatDate(dialog.order.offerDate) : ''}`" />
+            <UiRadio v-model="dialog.choice" name="choice" value="later" :label="`Todo junto el ${dialog.order.offerDate ? formatDate(dialog.order.offerDate) : ''}`" />
+            <UiRadio v-model="dialog.choice" name="choice" value="partial" label="Solo lo que hay (no se completa)" />
+          </fieldset>
+          <p class="panel-muted">Lo que hay se vuelve a contar al guardar. Si elige dividirlo, lo que falta queda como otro pedido con el mismo folio y «-R».</p>
         </template>
 
         <template v-else-if="dialog.action === 'complete'">
@@ -304,7 +427,7 @@ const maxDate = computed(() => {
       </form>
       <template #actions>
         <UiButton type="submit" form="web-order-action" :loading="dialog.saving" :variant="dialog.action === 'reject' || dialog.action === 'cancel' ? 'danger' : 'primary'">
-          {{ { confirm: 'Confirmar', complete: 'Concluir', reject: 'Rechazar', cancel: 'Cancelar pedido' }[dialog.action] }}
+          {{ { confirm: 'Confirmar', offer: 'Guardar propuesta', choose: 'Guardar y confirmar', complete: 'Concluir', reject: 'Rechazar', cancel: 'Cancelar pedido' }[dialog.action] }}
         </UiButton>
         <UiButton variant="secondary" @click="dialog.open = false">Cerrar</UiButton>
       </template>
@@ -328,4 +451,6 @@ const maxDate = computed(() => {
 .web-order-facts dd { margin: 0; }
 .web-order-radios { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
 .web-order-radios legend { font-weight: 600; margin-bottom: 4px; }
+.web-order-stock { grid-column: 1 / -1; font-size: 13px; color: var(--color-text-secondary); }
+.web-order-stock--short { color: var(--color-danger-text); font-weight: 600; }
 </style>

@@ -75,7 +75,7 @@ Se conservan en todas las tablas, renombradas:
 | `Capacitacion` | `training_records` |  |
 | `TipoCliente` | `customer_types` |  |
 | `Cliente` | `customers` | RFC opcional (público en general). |
-| — (nueva) | `web_orders`, `web_order_items` | Pedidos de queso desde la página con folio `SC-AAMMDD-NNN`: recibido, confirmado (con fecha y costo de envío), concluido (se dejó aquí o se envió, con su venta en `orders`), rechazado o cancelado. |
+| — (nueva) | `web_orders`, `web_order_items` | Pedidos de queso desde la página con folio `SC-AAMMDD-NNN`: recibido, con propuesta cuando no alcanza (`offered`; el resto puede ir en un complemento con folio `-R` y `parent_id`), confirmado (con fecha y costo de envío), concluido (se dejó aquí o se envió, con su venta en `orders`), rechazado o cancelado. |
 | `Pedido` | `orders` | Venta en el momento (`delivered`) o encargo (`confirmed`) que aparta lo vendido; entrega en rancho o a domicilio; `total_pedido` se calcula en `v_order_totals`. |
 | `DetallePedido` | `order_items` | Cantidad decimal; enlaza presentación de tanda, compra de reventa, animal vivo o canal. Ganado y canal por kilo (cantidad = kg). `pieces`: piezas de queso pesadas en un renglón por kilo. |
 | `Factura` | `invoices` | Opcional, una por pedido; folio fiscal único; valida total = subtotal + impuestos. Sin estado de pago. |
@@ -146,12 +146,13 @@ Solo catálogos: 2 especies, 3 tipos de insumo (Medicamento, Vacuna, Desparasita
 | 8 | `2026-11-16-08-limpieza-tablas.sql` | Quita las 7 tablas de equipo, vehículos e instalaciones y la columna `facility_id` de `animal_lots` y `supply_stock`; se detiene si alguna tiene datos |
 | 9 | `2026-11-19-09-empadre-razas-situaciones.sql` | Empadre por temporada (`breeding_seasons`, `breeding_events.start_date`), propósito de raza como lista fija, y siembra de razas y situaciones; se detiene si ya hay razas, situaciones o empadres |
 | 10 | `2026-11-30-10-nombre-senas-razas.sql` | `animals.name` y `animals.markings`; razas bovinas Charolais, Beefmaster, Angus y Cruza (sin duplicar). No borra datos |
-| 16 | `2026-12-01-16-corral-engorda.sql` | Situación «Corral de engorda» (`BOV-ENGORDA`) para los becerros que se van a vender. No borra datos |
-| 15 | `2026-12-01-15-pedido-canasta-piezas.sql` | `web_order_items.pieces`: la canasta se pide desde la página por piezas o por kilos. No borra datos |
 | 11 | `2026-11-30-11-sin-empadre-sementales.sql` | `animals.is_sire`; `birth_events.sire_id` (copiado del empadre); quita `breeding_seasons`, `breeding_events` y `pregnancy_checks` con sus datos |
 | 12 | `2026-12-01-12-leche-comprada-piezas.sql` | `milk_purchases` y `cheese_batch_milk` (las tandas pasan su ordeña ahí y se quita `cheese_batches.milk_lot_id`); `order_items.pieces`; `v_kid_sale_candidates`; tipo de evento `vitamins`; quita `lab_tests` (se detiene si tiene datos) |
 | 13 | `2026-12-01-13-sin-caducidad-almacen-pedidos-web.sql` | Quita la caducidad de tandas y compras de queso; `cheese_batch_outputs.pieces`, `products.piece_weight_kg`; almacén de medicamentos `supply_movements` y `v_supply_stock` en lugar de `supply_stock` (se detiene si tiene datos); `web_orders` y `web_order_items`; `v_calf_sale_candidates` solo machos |
 | 14 | `2026-12-01-14-veterinarios.sql` | Tabla `veterinarians` con tres de ejemplo; `vet_visits.veterinarian_id` en lugar de `vet_name` (los nombres ya usados pasan a la lista sin repetir). No borra datos |
+| 15 | `2026-12-01-15-pedido-canasta-piezas.sql` | `web_order_items.pieces`: la canasta se pide desde la página por piezas o por kilos. No borra datos |
+| 16 | `2026-12-01-16-corral-engorda.sql` | Situación «Corral de engorda» (`BOV-ENGORDA`) para los becerros que se van a vender. No borra datos |
+| 17 | `2026-12-06-17-pedido-propuesta-faltante.sql` | Pedidos de la página cuando no alcanza: estado `offered`, `web_orders.offer_date`, `offer_choice`, `original_kg` y `parent_id`; `web_order_items.available_quantity`. No borra datos |
 
 Comprobado para cada script: aplicarlo sobre una base creada con el esquema anterior deja el mismo esquema que el `database.sql` correspondiente (comparación con `pg_dump -s`).
 

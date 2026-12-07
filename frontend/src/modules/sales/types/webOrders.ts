@@ -1,6 +1,8 @@
 import type { PaymentMethod, SaleUnit } from './sales'
 
-export type WebOrderStatus = 'pending' | 'confirmed' | 'completed' | 'rejected' | 'cancelled'
+export type WebOrderStatus = 'pending' | 'offered' | 'confirmed' | 'completed' | 'rejected' | 'cancelled'
+/** split: lo que hay y el resto otro día · later: todo otro día · partial: solo lo que hay. */
+export type WebOrderChoice = 'split' | 'later' | 'partial'
 
 export interface WebOrderLine {
   productId: number
@@ -13,6 +15,10 @@ export interface WebOrderLine {
   total: number
   /** Canasta pedida por piezas: cuántas (kg es aproximado). */
   pieces: number | null
+  /** Existencia actual (pedidos por atender). */
+  available: number | null
+  /** Lo que había al proponer opciones. */
+  offeredQuantity: number | null
 }
 
 export interface WebOrder {
@@ -29,7 +35,6 @@ export interface WebOrder {
   totalKg: number
   total: number
   status: WebOrderStatus
-  rule: string
   scheduledDate: string | null
   shippingCost: number | null
   handoff: 'pickup' | 'shipped' | null
@@ -38,12 +43,26 @@ export interface WebOrder {
   customerId: number | null
   orderId: number | null
   lines: WebOrderLine[]
+  offerDate: string | null
+  offerChoice: WebOrderChoice | null
+  originalKg: number | null
+  parentFolio: string | null
+  followUpFolio: string | null
+  /** Por confirmar y no alcanza la existencia. */
+  short: boolean
 }
 
 export interface WebOrdersSummary {
   pending: number
   confirmed: number
   dueToday: number
+  offered: number
+}
+
+export interface OfferWebOrderInput {
+  offerDate: string
+  shippingCost: number | null
+  responseNotes: string | null
 }
 
 export interface ConfirmWebOrderInput {

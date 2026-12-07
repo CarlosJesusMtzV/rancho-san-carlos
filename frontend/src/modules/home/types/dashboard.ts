@@ -52,4 +52,13 @@ export interface DashboardCharts {
   stores: StoreConsumption[] | null
   /** Piezas producidas: canasta (anotadas) y panela (1 kg cada una). */
   batchPieces: ChartSeries[] | null
+  /** Rango que cubren los datos (sin pasar de hoy). */
+  from: string
+  to: string
+  /** El primer o el último periodo no está completo dentro del rango. */
+  partialFirst: boolean
+  partialLast: boolean
 }
+
+/** Grupo de datos que pide cada gráfica (el panel pide solo lo que dibuja). */
+export type ChartSource = 'births' | 'milking' | 'milkPurchases' | 'batches' | 'sold' | 'cheese'

@@ -52,8 +52,6 @@ export interface TraceRecord {
 
 /** Reglas que publica la API para los pedidos de queso. */
 export interface PublicOrderRules {
-  immediateMaxKg: number
-  dateMaxKg: number
   maxDaysAhead: number
   deliveryMinKg: number
   deliveryCities: string[]
@@ -73,9 +71,23 @@ export interface PublicOrderInput {
   website: string
 }
 
+/** split: lo que hay y el resto otro día · later: todo otro día · partial: solo lo que hay. */
+export type OrderChoice = 'split' | 'later' | 'partial'
+
+export interface PublicOrderLineStatus {
+  productName: string
+  saleUnit: 'kg' | 'piece'
+  quantity: number
+  kg: number
+  pieces: number | null
+  /** Lo que había cuando el rancho propuso opciones. */
+  available: number | null
+  availableKg: number | null
+}
+
 export interface PublicOrderStatus {
   folio: string
-  status: 'pending' | 'confirmed' | 'completed' | 'rejected' | 'cancelled'
+  status: 'pending' | 'offered' | 'confirmed' | 'completed' | 'rejected' | 'cancelled'
   statusLabel: string
   totalKg: number
   deliveryType: 'pickup' | 'delivery'
@@ -85,4 +97,11 @@ export interface PublicOrderStatus {
   shippingCost: number | null
   responseNotes: string | null
   message: string
+  lines: PublicOrderLineStatus[]
+  offerDate: string | null
+  availableKg: number | null
+  offerChoice: OrderChoice | null
+  originalKg: number | null
+  followUpFolio: string | null
+  parentFolio: string | null
 }

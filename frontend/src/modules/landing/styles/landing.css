@@ -434,6 +434,7 @@ dialog.lp-order .row { margin-top: 20px; flex-wrap: wrap; }
 .lp-notice p { margin: 0; flex: 1 1 280px; }
 .lp-notice--confirmed, .lp-notice--completed { border-bottom-color: var(--brand-mezquite); }
 .lp-notice--rejected { border-bottom-color: var(--brand-terracota); }
+.lp-notice--offered { border-bottom-color: var(--brand-ocre); }
 .lp-notice-close { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--lp-ink); font-size: 1.4rem; cursor: pointer; }
 /* Carrito: canasta por piezas o kilos */
 .lp-order-line-text { flex: 1 1 220px; }

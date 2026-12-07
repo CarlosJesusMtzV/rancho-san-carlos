@@ -3,15 +3,14 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { UiAlert, UiButton, UiDialog, UiField, UiRadio } from '../../../shared/components'
-import { getOrderRules, lookupOrder, sendOrder } from '../api/publicOrders'
+import { chooseOrder, getOrderRules, lookupOrder, sendOrder } from '../api/publicOrders'
 import { formatPrice, lineKg, lineTotal } from '../composables/useOrder'
 import { forgetOrder, loadSavedOrders, saveOrder } from '../composables/savedOrders'
-import type { OrderLine, PublicOrderStatus } from '../types/catalog'
+import type { OrderChoice, OrderLine, PublicOrderStatus } from '../types/catalog'
+import OrderStatusCard from './OrderStatusCard.vue'
 
 // Las mismas reglas que valida la API (WebOrdersService).
-const IMMEDIATE_MAX_KG = 4
-const DATE_MAX_KG = 10
-const MAX_DAYS_AHEAD = 2
+const MAX_DAYS_AHEAD = 30
 const DELIVERY_MIN_KG = 6
 const CITIES = ['Monclova', 'Frontera']
 
@@ -49,19 +48,14 @@ const form = reactive({
 })
 const lookup = reactive({ folio: '', phone: '', loading: false, error: '', result: null as PublicOrderStatus | null })
 const mine = ref<PublicOrderStatus[]>([])
+const choosing = reactive({ folio: '', errorFolio: '', error: '' })
 
 const cheeseLines = computed(() => props.lines.filter((line) => line.kg !== null))
 const livestockLines = computed(() => props.lines.filter((line) => line.kg === null))
 const kgText = (value: number) => `${value.toLocaleString('es-MX', { maximumFractionDigits: 3 })} kg`
 const kgLabel = computed(() => kgText(props.totalKg))
-const needsDate = computed(() => props.totalKg > IMMEDIATE_MAX_KG && props.totalKg <= DATE_MAX_KG)
 const canShip = computed(() => props.totalKg > DELIVERY_MIN_KG)
 const hasCanastaPieces = computed(() => cheeseLines.value.some((line) => line.byKg && line.mode === 'piece'))
-const ruleText = computed(() => {
-  if (props.totalKg <= IMMEDIATE_MAX_KG) return 'Hasta 4 kg: te confirmamos si hay queso y te lo apartamos para hoy.'
-  if (props.totalKg <= DATE_MAX_KG) return `De 4 a 10 kg: elige el día (de hoy a ${MAX_DAYS_AHEAD} días) y espera nuestra confirmación.`
-  return 'Más de 10 kg: nosotros te decimos para qué día puede quedar.'
-})
 const cityOptions = CITIES.map((city) => ({ value: city, label: city }))
 
 function isoDate(offset: number): string {
@@ -121,7 +115,6 @@ function buildNotes(): string | null {
 function validate(): string {
   if (!form.name.trim()) return 'Escribe tu nombre.'
   if (form.phone.replace(/\D/g, '').length < 10) return 'Escribe un teléfono de 10 dígitos para confirmarte.'
-  if (needsDate.value && !form.date) return 'Elige para qué día lo quieres.'
   if (form.deliveryType === 'delivery' && !form.address.trim()) return 'Escribe la dirección de entrega.'
   return ''
 }
@@ -139,7 +132,7 @@ async function submit(): Promise<void> {
       deliveryType: form.deliveryType,
       deliveryCity: form.deliveryType === 'delivery' ? form.city : null,
       deliveryAddress: form.deliveryType === 'delivery' ? form.address.trim() : null,
-      requestedDate: needsDate.value ? form.date : null,
+      requestedDate: form.date || null,
       notes: buildNotes(),
       items: buildItems(),
       website: form.website,
@@ -175,6 +168,26 @@ async function findOrder(): Promise<void> {
   }
 }
 
+// El cliente elige qué hacer cuando no alcanzaba; el complemento (folio con -R) también se recuerda.
+async function choose(order: PublicOrderStatus, choice: OrderChoice): Promise<void> {
+  const phone = order.folio === lookup.result?.folio ? lookup.phone : loadSavedOrders().find((item) => item.folio === order.folio)?.phone
+  if (!phone || choosing.folio) return
+  choosing.folio = order.folio
+  choosing.errorFolio = ''
+  try {
+    const updated = await chooseOrder(order.folio, phone, choice)
+    if (lookup.result?.folio === updated.folio) lookup.result = updated
+    if (updated.followUpFolio) saveOrder({ folio: updated.followUpFolio, phone: phone.trim() })
+    saveOrder({ folio: updated.folio, phone: phone.trim() })
+    await loadMine()
+  } catch (cause) {
+    choosing.error = getApiErrorMessage(cause)
+    choosing.errorFolio = order.folio
+  } finally {
+    choosing.folio = ''
+  }
+}
+
 function forget(folio: string): void {
   forgetOrder(folio)
   mine.value = mine.value.filter((item) => item.folio !== folio)
@@ -189,11 +202,6 @@ async function copySummary(): Promise<void> {
   }
 }
 
-function formatDay(value: string | null): string {
-  return value ? new Date(`${value}T12:00:00`).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }) : ''
-}
-
-const tone = (status: PublicOrderStatus['status']) => (status === 'pending' ? 'info' : status === 'rejected' || status === 'cancelled' ? 'warning' : 'success')
 
 const titles: Record<Step, string> = {
   cart: 'Tu pedido directo del rancho',
@@ -261,8 +269,7 @@ defineExpose({
           <template v-if="hasCanastaPieces">Cada canasta pesa unos 5 kg; se pesa al entregar y el total puede variar.</template>
           <template v-if="hasQuotes"> El ganado se cotiza por separado y no se suma.</template>
         </p>
-        <UiAlert v-if="cheeseLines.length" tone="info" title="Cómo apartamos">{{ ruleText }}</UiAlert>
-        <UiAlert v-else tone="info" title="El ganado se cotiza por teléfono">Copia el resumen y mándalo al rancho; te llamamos con el precio.</UiAlert>
+        <UiAlert v-if="!cheeseLines.length" tone="info" title="El ganado se cotiza por teléfono">Copia el resumen y mándalo al rancho; te llamamos con el precio.</UiAlert>
         <UiAlert v-if="copyState === 'copied'" tone="success" title="Resumen copiado">Pégalo en un mensaje para enviarlo al rancho.</UiAlert>
         <UiAlert v-else-if="copyState === 'failed'" tone="warning" title="No se pudo copiar">Tu navegador bloqueó el portapapeles.</UiAlert>
       </template>
@@ -271,11 +278,11 @@ defineExpose({
 
     <!-- 2. Datos del cliente -->
     <form v-else-if="step === 'form'" id="lp-order-form" class="lp-order-form" novalidate @submit.prevent="submit">
-      <p class="lp-order-hint">{{ kgLabel }} de queso · {{ formatPrice(total) }} estimado · {{ ruleText }}</p>
+      <p class="lp-order-hint">{{ kgLabel }} de queso · {{ formatPrice(total) }} estimado</p>
       <UiField v-model="form.name" label="Nombre" autocomplete="name" maxlength="120" required />
       <UiField v-model="form.phone" label="Teléfono" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" hint="Te llamamos o escribimos a este número para confirmar." required />
       <UiField v-model="form.email" label="Correo (opcional)" type="email" autocomplete="email" maxlength="254" />
-      <UiField v-if="needsDate" v-model="form.date" label="¿Para qué día?" type="date" :min="minDate" :max="maxDate" required />
+      <UiField v-model="form.date" label="¿Para qué día? (opcional)" type="date" :min="minDate" :max="maxDate" hint="Si no eliges, te decimos para cuándo queda." />
       <fieldset class="lp-order-delivery">
         <legend>Entrega</legend>
         <UiRadio v-model="form.deliveryType" name="lp-delivery" value="pickup" label="Lo recojo en el rancho (Castaños)" />
@@ -307,11 +314,7 @@ defineExpose({
     <div v-else class="lp-order-form">
       <ul v-if="mine.length" class="lp-order-mine" aria-live="polite">
         <li v-for="item in mine" :key="item.folio">
-          <UiAlert :tone="tone(item.status)" :title="`${item.folio} · ${item.statusLabel}`">
-            {{ item.message }}
-            <template v-if="item.scheduledDate"><br />Fecha: {{ formatDay(item.scheduledDate) }}</template>
-            <template v-if="item.responseNotes"><br />Mensaje del rancho: «{{ item.responseNotes }}»</template>
-          </UiAlert>
+          <OrderStatusCard :order="item" :busy="choosing.folio === item.folio" :error="choosing.errorFolio === item.folio ? choosing.error : ''" @choose="choose(item, $event)" />
           <button type="button" class="lp-order-forget" @click="forget(item.folio)">Quitar de esta lista</button>
         </li>
       </ul>
@@ -321,11 +324,13 @@ defineExpose({
         <UiField v-model="lookup.phone" label="Teléfono" type="tel" inputmode="tel" />
         <UiButton type="submit" :loading="lookup.loading">Consultar</UiButton>
         <UiAlert v-if="lookup.error" tone="warning" title="No lo encontramos">{{ lookup.error }}</UiAlert>
-        <UiAlert v-if="lookup.result" :tone="tone(lookup.result.status)" :title="`${lookup.result.folio} · ${lookup.result.statusLabel}`">
-          {{ lookup.result.message }}
-          <template v-if="lookup.result.scheduledDate"><br />Fecha: {{ formatDay(lookup.result.scheduledDate) }}</template>
-          <template v-if="lookup.result.responseNotes"><br />Mensaje del rancho: «{{ lookup.result.responseNotes }}»</template>
-        </UiAlert>
+        <OrderStatusCard
+          v-if="lookup.result && !mine.some((item) => item.folio === lookup.result?.folio)"
+          :order="lookup.result"
+          :busy="choosing.folio === lookup.result.folio"
+          :error="choosing.errorFolio === lookup.result.folio ? choosing.error : ''"
+          @choose="choose(lookup.result, $event)"
+        />
       </form>
     </div>
 

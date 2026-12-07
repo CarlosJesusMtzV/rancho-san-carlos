@@ -29,6 +29,8 @@ const props = withDefaults(
     periodWord?: string
     /** El último periodo va en curso: se dibuja más tenue y no cuenta para el promedio. */
     partialLast?: boolean
+    /** Texto de la nota del último periodo incompleto (por omisión: «va en curso»). */
+    partialText?: string
   }>(),
   { kind: 'bar', unit: '', height: 240, decimals: 1, hideTitle: false, periodWord: 'periodo', partialLast: false },
 )
@@ -211,7 +213,10 @@ const tooltipLeft = computed(() => {
         <span v-if="series.length > 1" class="ui-chart-tip-total">Total: <b>{{ withUnit(combined[hover] ?? 0) }}</b></span>
       </div>
     </div>
-    <p v-if="partialLast && !empty" class="ui-chart-note">{{ periodWord === 'semana' ? 'La última semana' : `El último ${periodWord}` }} ({{ labels[n - 1] }}) va en curso: se ve más tenue y no cuenta en el promedio.</p>
+    <p v-if="partialLast && !empty" class="ui-chart-note">
+      <template v-if="partialText">{{ partialText }}</template>
+      <template v-else>{{ periodWord === 'semana' ? 'La última semana' : `El último ${periodWord}` }} ({{ labels[n - 1] }}) va en curso: se ve más tenue y no cuenta en el promedio.</template>
+    </p>
     <details class="ui-chart-table">
       <summary>Ver tabla</summary>
       <div class="table-scroll">

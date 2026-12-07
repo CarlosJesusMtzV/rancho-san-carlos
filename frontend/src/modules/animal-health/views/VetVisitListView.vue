@@ -4,7 +4,9 @@ import { RouterLink } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
-import { UiBasePage, UiCard, UiChart, UiCollapse, UiLoadError, UiMetric, UiTable } from '../../../shared/components'
+import { UiBasePage, UiCard, UiChart, UiChartFilter, UiCollapse, UiLoadError, UiMetric, UiTable } from '../../../shared/components'
+import { useChartFilter } from '../../../shared/utils/chartFilter'
+import { makePeriods, periodIndex, periodResets, periodWords, todayIsoLocal } from '../../../shared/utils/periods'
 import { formatDate, formatMoney } from '../../../shared/utils/format'
 import { listVisits } from '../api/healthApi'
 import type { VetVisitSummary } from '../types/health'
@@ -15,38 +17,39 @@ const error = ref('')
 const totalPaid = computed(() => (visits.value ?? []).reduce((sum, visit) => sum + (visit.total ?? 0), 0))
 const totalMedication = computed(() => (visits.value ?? []).reduce((sum, visit) => sum + (visit.medicationCost ?? 0), 0))
 
-// Gráfica: visitas por mes de los últimos 12 meses, por veterinario (los 3 que más vienen y «Otros»).
-const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
-const months = computed(() => {
-  const now = new Date()
-  return Array.from({ length: 12 }, (_, i) => {
-    const day = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1)
-    return { key: `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}`, label: `${monthNames[day.getMonth()]} ${String(day.getFullYear()).slice(2)}` }
-  })
+// Gráfica: visitas por periodo, por veterinario (los 3 que más vienen y «Otros»), con su propio filtro.
+const filter = useChartFilter('visitas', 'month')
+const range = computed(() => {
+  try {
+    return makePeriods(filter.value.group, filter.value.from, filter.value.to)
+  } catch {
+    return null
+  }
 })
+const rangeError = computed(() => (range.value ? '' : 'Revisa las fechas: «desde» va antes de «hasta» y el rango no puede ser tan largo.'))
 const chartSeries = computed(() => {
-  const list = (visits.value ?? []).filter((visit) => months.value.some((month) => visit.visitDate.startsWith(month.key)))
+  const current = range.value
+  if (!current) return []
+  const list = (visits.value ?? []).filter((visit) => periodIndex(current, visit.visitDate) >= 0)
   const counts = new Map<string, number>()
   for (const visit of list) counts.set(visit.vetName, (counts.get(visit.vetName) ?? 0) + 1)
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
   const named = top.slice(0, 3)
-  const series = named.map((name) => ({
-    key: name,
-    label: name,
-    values: months.value.map((month) => list.filter((visit) => visit.vetName === name && visit.visitDate.startsWith(month.key)).length),
-  }))
-  if (top.length > 3)
-    series.push({
-      key: 'otros',
-      label: 'Otros',
-      values: months.value.map((month) => list.filter((visit) => !named.includes(visit.vetName) && visit.visitDate.startsWith(month.key)).length),
-    })
+  const values = (match: (name: string) => boolean) => {
+    const result = current.periods.map(() => 0)
+    for (const visit of list) if (match(visit.vetName)) result[periodIndex(current, visit.visitDate)]! += 1
+    return result
+  }
+  const series = named.map((name) => ({ key: name, label: name, values: values((vet) => vet === name) }))
+  if (top.length > 3) series.push({ key: 'otros', label: 'Otros', values: values((vet) => !named.includes(vet)) })
   return series
 })
+const today = todayIsoLocal()
 const chartSummary = computed(() => {
   const total = chartSeries.value.reduce((sum, serie) => sum + serie.values.reduce((a, b) => a + b, 0), 0)
   const first = chartSeries.value[0]
-  return total ? `${total} visitas en 12 meses${first ? ` · la mayoría de ${first.label}` : ''}` : 'Sin visitas en 12 meses'
+  const when = filter.value.from || filter.value.to ? 'en el rango elegido' : periodResets[filter.value.group].toLowerCase()
+  return total ? `${total} visita${total === 1 ? '' : 's'} · ${when}${first ? ` · la mayoría de ${first.label}` : ''}` : `Sin visitas · ${when}`
 })
 
 const columns = [
@@ -93,15 +96,27 @@ onMounted(load)
           <UiCard metric><UiMetric label="De eso, medicamentos" :value="formatMoney(totalMedication)" /></UiCard>
         </div>
         <UiCollapse title="Cuántas veces vino" :summary="chartSummary" :default-open="false" storage-key="visitas-grafica">
+          <UiChartFilter
+            v-model:group="filter.group"
+            v-model:from="filter.from"
+            v-model:to="filter.to"
+            title="Visitas del veterinario"
+            :shown-from="range?.from"
+            :shown-to="range?.to"
+          />
+          <p v-if="rangeError" class="panel-muted">{{ rangeError }}</p>
           <UiChart
-            title="Visitas del veterinario por mes"
+            v-else-if="range"
+            title="Visitas del veterinario"
             hide-title
-            :labels="months.map((month) => month.label)"
+            :labels="range.periods.map((period) => period.label)"
             :series="chartSeries"
-            unit="visitas" unit-singular="visita"
+            unit="visitas"
+            unit-singular="visita"
             :decimals="0"
-            period-word="mes"
-            partial-last
+            :period-word="periodWords[filter.group]"
+            :partial-last="range.partialLast"
+            :partial-text="range.to < today ? `El último periodo solo cuenta hasta el ${formatDate(range.to)}.` : undefined"
           />
         </UiCollapse>
         <UiCard title="Visitas">

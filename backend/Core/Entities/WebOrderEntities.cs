@@ -4,12 +4,20 @@ namespace TecNM.Api.Core.Entities;
 public sealed class WebOrder : AuditableEntity
 {
     public const string Pending = "pending";
+    /// <summary>No alcanzaba: el rancho propuso opciones y espera la elección del cliente.</summary>
+    public const string Offered = "offered";
     public const string Confirmed = "confirmed";
     public const string Completed = "completed";
     public const string Rejected = "rejected";
     public const string Cancelled = "cancelled";
     public const string HandoffPickup = "pickup";
     public const string HandoffShipped = "shipped";
+    /// <summary>Lo que hay ahora y el resto en un pedido complemento para OfferDate.</summary>
+    public const string ChoiceSplit = "split";
+    /// <summary>Todo junto para OfferDate.</summary>
+    public const string ChoiceLater = "later";
+    /// <summary>Solo lo que hay ahora; no se completa.</summary>
+    public const string ChoicePartial = "partial";
 
     public int Id { get; set; }
     public string Folio { get; set; } = string.Empty;
@@ -29,6 +37,12 @@ public sealed class WebOrder : AuditableEntity
     public string? ResponseNotes { get; set; }
     public int? CustomerId { get; set; }
     public int? OrderId { get; set; }
+    public DateOnly? OfferDate { get; set; }
+    public string? OfferChoice { get; set; }
+    /// <summary>Kilos que pidió el cliente antes de ajustar el pedido a lo que había.</summary>
+    public decimal? OriginalKg { get; set; }
+    /// <summary>En un complemento: el pedido original del que salió.</summary>
+    public int? ParentId { get; set; }
 
     public List<WebOrderItem> Items { get; set; } = [];
 }
@@ -41,6 +55,8 @@ public sealed class WebOrderItem : AuditableEntity
     public decimal Quantity { get; set; }
     /// <summary>Canasta pedida por piezas: cuántas (Quantity guarda sus kg aproximados).</summary>
     public short? Pieces { get; set; }
+    /// <summary>Lo que había de este queso cuando el rancho propuso opciones.</summary>
+    public decimal? AvailableQuantity { get; set; }
 
     public Product Product { get; set; } = null!;
 }

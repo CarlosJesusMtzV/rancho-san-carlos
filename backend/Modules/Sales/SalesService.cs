@@ -11,6 +11,8 @@ namespace TecNM.Api.Modules.Sales;
 
 public sealed partial class SalesService(TecNMDbContext db, ICurrentUser currentUser)
 {
+    private bool asRanch;
+
     private const int DefaultRangeDays = 90;
     private const int DueSoonDays = 2;
     private const decimal MaxPrice = 1_000_000m;
@@ -193,7 +195,8 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
             throw ApiException.BadRequest("Una venta en el momento no lleva fecha estimada de entrega.");
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Si quien llama ya abrió una transacción (pedidos de la página), se usa la suya.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         order.OrderStatus = paymentMethod is null ? Order.Confirmed : Order.Delivered;
         order.DeliveredOn = paymentMethod is null ? null : date;
         order.Items = lines.Select(line => line.Item).ToList();
@@ -204,8 +207,29 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
             await CompleteDeliveryAsync(order, date, paymentMethod, cancellationToken);
         }
 
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return await GetOrderAsync(order.Id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Encargo de queso que nace de un pedido de la página cuando el cliente elige con su folio (sin sesión):
+    /// lo aparta el sistema en nombre del rancho, sin pedir el permiso de vender queso.
+    /// </summary>
+    public async Task<OrderDetail> CreateWebOrderReservationAsync(SaveOrderRequest request, CancellationToken cancellationToken)
+    {
+        asRanch = true;
+        try
+        {
+            return await CreateOrderAsync(request, cancellationToken);
+        }
+        finally
+        {
+            asRanch = false;
+        }
     }
 
     public async Task<OrderDetail> UpdateOrderAsync(int id, SaveOrderRequest request, CancellationToken cancellationToken)
@@ -645,6 +669,11 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
     /// <summary>El queso lo vende quesería (sales.cheese); el ganado en pie y la canal, ganadería (sales.livestock).</summary>
     private void EnsureCanSell(string? kind)
     {
+        if (asRanch)
+        {
+            return;
+        }
+
         if (kind == KindCheese && !currentUser.Has(Permissions.SalesCheese))
         {
             throw ApiException.Forbidden("Tu rol no vende queso; lo vende el área de quesería.");

@@ -137,30 +137,63 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
         }
     }
 
-    private static Buckets MakeBuckets(string? group, DateOnly today)
+    private static readonly Dictionary<string, int> MaxPeriods = new() { ["day"] = 400, ["week"] = 260, ["month"] = 120, ["year"] = 50 };
+
+    private static DateOnly Align(string group, DateOnly date) => group switch
     {
-        var starts = new List<DateOnly>();
-        switch (group ?? "week")
+        "day" => date,
+        "week" => date.AddDays(-(((int)date.DayOfWeek + 6) % 7)),
+        "month" => new DateOnly(date.Year, date.Month, 1),
+        _ => new DateOnly(date.Year, 1, 1),
+    };
+
+    private static DateOnly Next(string group, DateOnly start) => group switch
+    {
+        "day" => start.AddDays(1),
+        "week" => start.AddDays(7),
+        "month" => start.AddMonths(1),
+        _ => start.AddYears(1),
+    };
+
+    /// <summary>
+    /// Periodos de «from» a «to» (sin pasar de hoy). Sin rango: los últimos 30 días, 12 semanas (de lunes a domingo),
+    /// 12 meses o 5 años. Las semanas empiezan en lunes.
+    /// </summary>
+    private static Buckets MakeBuckets(string? group, DateOnly? from, DateOnly? to, DateOnly today)
+    {
+        group ??= "week";
+        if (!MaxPeriods.TryGetValue(group, out var max))
         {
-            case "day":
-                for (var i = 29; i >= 0; i--) starts.Add(today.AddDays(-i));
-                break;
-            case "week":
-                var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
-                for (var i = 11; i >= 0; i--) starts.Add(monday.AddDays(-7 * i));
-                break;
-            case "month":
-                var first = new DateOnly(today.Year, today.Month, 1);
-                for (var i = 11; i >= 0; i--) starts.Add(first.AddMonths(-i));
-                break;
-            case "year":
-                for (var i = 4; i >= 0; i--) starts.Add(new DateOnly(today.Year - i, 1, 1));
-                break;
-            default:
-                throw ApiException.BadRequest("Agrupa por día, semana, mes o año.");
+            throw ApiException.BadRequest("Agrupa por día, semana, mes o año.");
         }
 
-        return new Buckets(group ?? "week", starts, starts[0], today);
+        var end = to is { } until && until < today ? until : today;
+        var start = from ?? group switch
+        {
+            "day" => end.AddDays(-29),
+            "week" => Align(group, end).AddDays(-77),
+            "month" => Align(group, end).AddMonths(-11),
+            _ => Align(group, end).AddYears(-4),
+        };
+        if (start > end)
+        {
+            throw ApiException.BadRequest("La fecha «desde» debe ir antes de «hasta».");
+        }
+
+        var starts = new List<DateOnly>();
+        for (var period = Align(group, start); period <= end; period = Next(group, period))
+        {
+            if (starts.Count == max)
+            {
+                throw ApiException.BadRequest(group == "day"
+                    ? $"Por día se ven hasta {max} días; agrupa por semana o por mes."
+                    : $"El rango es muy largo para agrupar así (hasta {max} periodos).");
+            }
+
+            starts.Add(period);
+        }
+
+        return new Buckets(group, starts, start, end);
     }
 
     private static string Label(string group, DateOnly start) => group switch
@@ -186,14 +219,15 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
         return new ChartSeries(key, label, values.Select(item => decimal.Round(item, 2)).ToList());
     }
 
-    public async Task<DashboardCharts> GetChartsAsync(string? group, string? only, CancellationToken cancellationToken)
+    public async Task<DashboardCharts> GetChartsAsync(string? group, string? only, DateOnly? rangeFrom, DateOnly? rangeTo, CancellationToken cancellationToken)
     {
-        var today = RanchClock.Today;
-        var buckets = MakeBuckets(group, today);
+        var buckets = MakeBuckets(group, rangeFrom, rangeTo, RanchClock.Today);
         var from = buckets.From;
-        // only: lista separada por comas (births, milking, cheese) para pedir solo esas gráficas.
-        var wanted = (only ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
+        var today = buckets.To;
+        // only: lista separada por comas para pedir solo esas gráficas; «cheese» trae las tres de quesería.
+        var wanted = (only ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
         bool Want(string key) => wanted.Count == 0 || wanted.Contains(key);
+        bool WantCheese(string key) => Want(key) || wanted.Contains("cheese");
 
         List<ChartSeries>? births = null;
         if (Want("births") && user.Has(Permissions.ReproRead))
@@ -217,7 +251,7 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
 
         List<ChartSeries>? purchases = null, batches = null, batchPieces = null, cheeseSold = null, asadero = null;
         List<StoreConsumption>? stores = null;
-        if (Want("cheese") && user.Has(Permissions.CheeseRead))
+        if (user.Has(Permissions.CheeseRead) && WantCheese("milkPurchases"))
         {
             var milk = await db.MilkPurchases.AsNoTracking().Where(purchase => purchase.PurchaseDate >= from && purchase.PurchaseDate <= today)
                 .Select(purchase => new { purchase.PurchaseDate, purchase.Liters, purchase.SupplierId, purchase.Supplier.CompanyName }).ToListAsync(cancellationToken);
@@ -225,7 +259,10 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
                 .OrderByDescending(supplier => supplier.Sum(row => row.Liters))
                 .Select(supplier => Series(buckets, $"s{supplier.Key.SupplierId}", supplier.Key.CompanyName, supplier, row => row.PurchaseDate, row => row.Liters))
                 .ToList();
+        }
 
+        if (user.Has(Permissions.CheeseRead) && WantCheese("batches"))
+        {
             var outputs = await db.CheeseBatchOutputs.AsNoTracking().Where(output => output.CheeseBatch.MadeOn >= from && output.CheeseBatch.MadeOn <= today)
                 .Select(output => new { output.CheeseBatch.MadeOn, output.Product.Sku, output.Quantity, output.Pieces, output.Product.SaleUnit, output.Product.PieceWeightKg })
                 .ToListAsync(cancellationToken);
@@ -240,7 +277,10 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
                 Series(buckets, "QSO-CAN", "Canasta (piezas)", outputs.Where(row => row.Sku == "QSO-CAN"), row => row.MadeOn, row => row.Pieces ?? 0),
                 Series(buckets, "QSO-PAN", "Panela (piezas)", outputs.Where(row => row.Sku == "QSO-PAN"), row => row.MadeOn, row => row.Quantity),
             ];
+        }
 
+        if (user.Has(Permissions.CheeseRead) && WantCheese("sold"))
+        {
             if (user.Has(Permissions.SalesCheese))
             {
                 var sold = await db.OrderItems.AsNoTracking()
@@ -293,6 +333,7 @@ public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, Sales
         }
 
         return new DashboardCharts(buckets.Group, buckets.Starts, buckets.Starts.Select(start => Label(buckets.Group, start)).ToList(),
-            births, milking, purchases, batches, cheeseSold, asadero, stores, batchPieces);
+            births, milking, purchases, batches, cheeseSold, asadero, stores, batchPieces, buckets.From, buckets.To,
+            buckets.From > buckets.Starts[0], Next(buckets.Group, buckets.Starts[^1]).AddDays(-1) > buckets.To);
     }
 }

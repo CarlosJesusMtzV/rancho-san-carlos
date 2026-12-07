@@ -25,6 +25,12 @@ public sealed class PublicWebOrdersController(WebOrdersService webOrders) : Cont
     [HttpGet("{folio}")]
     public Task<PublicOrderStatus> Get(string folio, [FromQuery] string? phone, CancellationToken cancellationToken) =>
         webOrders.GetPublicAsync(folio, phone, cancellationToken);
+
+    /// <summary>Cuando no alcanzaba: el cliente elige con su folio y teléfono.</summary>
+    [EnableRateLimiting(RateLimitPolicy)]
+    [HttpPost("{folio}/choice")]
+    public Task<PublicOrderStatus> Choose(string folio, PublicChoiceRequest request, CancellationToken cancellationToken) =>
+        webOrders.ChoosePublicAsync(folio, request, cancellationToken);
 }
 
 /// <summary>Bandeja del panel para confirmar, concluir, rechazar o cancelar los pedidos de la página.</summary>
@@ -49,6 +55,16 @@ public sealed class WebOrdersController(WebOrdersService webOrders) : Controller
     [HttpPost("{id:int}/confirm")]
     public Task<WebOrderDetail> Confirm(int id, ConfirmWebOrderRequest request, CancellationToken cancellationToken) =>
         webOrders.ConfirmAsync(id, request, cancellationToken);
+
+    [RequirePermission(Permissions.SalesCheese)]
+    [HttpPost("{id:int}/offer")]
+    public Task<WebOrderDetail> Offer(int id, OfferWebOrderRequest request, CancellationToken cancellationToken) =>
+        webOrders.OfferAsync(id, request, cancellationToken);
+
+    [RequirePermission(Permissions.SalesCheese)]
+    [HttpPost("{id:int}/choice")]
+    public Task<WebOrderDetail> Choose(int id, ChooseWebOrderRequest request, CancellationToken cancellationToken) =>
+        webOrders.ChooseAsync(id, request, cancellationToken);
 
     [RequirePermission(Permissions.SalesCheese)]
     [HttpPost("{id:int}/complete")]

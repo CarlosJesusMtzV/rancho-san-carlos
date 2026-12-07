@@ -5,22 +5,15 @@ import { RouterLink, useRoute } from 'vue-router'
 import { canVisit } from '../../../app/access'
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { session } from '../../../shared/auth/session'
-import { UiAlert, UiBadge, UiBasePage, UiChart, UiChip, UiCollapse, UiLoadError } from '../../../shared/components'
+import { UiAlert, UiBadge, UiBasePage, UiCollapse, UiLoadError } from '../../../shared/components'
 import { formatDate, formatMoney } from '../../../shared/utils/format'
-import { getCharts, getDashboard } from '../api/dashboardApi'
-import type { ChartGroup, ChartSeries, DashboardCharts, DashboardSummary } from '../types/dashboard'
+import { getDashboard } from '../api/dashboardApi'
+import DashboardChart from '../components/DashboardChart.vue'
+import type { ChartSeries, DashboardCharts, DashboardSummary } from '../types/dashboard'
 
 const route = useRoute()
 const summary = ref<DashboardSummary | null>(null)
-const charts = ref<DashboardCharts | null>(null)
-const group = ref<ChartGroup>('week')
 const error = ref('')
-const chartsError = ref('')
-const loadingCharts = ref(false)
-
-const groupLabels: Record<ChartGroup, string> = { day: 'Por día', week: 'Por semana', month: 'Por mes', year: 'Por año' }
-const groupRange: Record<ChartGroup, string> = { day: 'últimos 30 días', week: 'últimas 12 semanas', month: 'últimos 12 meses', year: 'últimos 5 años' }
-const periodWord = computed(() => ({ day: 'día', week: 'semana', month: 'mes', year: 'año' })[group.value])
 
 async function loadSummary(): Promise<void> {
   error.value = ''
@@ -31,20 +24,7 @@ async function loadSummary(): Promise<void> {
   }
 }
 
-async function loadCharts(): Promise<void> {
-  chartsError.value = ''
-  loadingCharts.value = true
-  try {
-    charts.value = await getCharts(group.value)
-  } catch (cause) {
-    chartsError.value = getApiErrorMessage(cause)
-  } finally {
-    loadingCharts.value = false
-  }
-}
-
-onMounted(() => Promise.all([loadSummary(), loadCharts()]))
-watch(group, loadCharts)
+onMounted(loadSummary)
 
 // «Ver más indicadores»: se recuerda en este navegador.
 function readMore(): boolean {
@@ -66,7 +46,6 @@ watch(showMore, (value) => {
 const number = (value: number, digits = 1) => value.toLocaleString('es-MX', { maximumFractionDigits: digits })
 const roleNames = computed(() => session.value?.roles.map((role) => role.name).join(', ') ?? '')
 const cheese = (sku: string) => summary.value?.cheese?.products.find((product) => product.sku === sku)
-const sum = (series: ChartSeries[] | null | undefined) => (series ?? []).reduce((total, serie) => total + serie.values.reduce((a, b) => a + b, 0), 0)
 
 interface Kpi {
   key: string
@@ -135,43 +114,29 @@ const mainKpis = computed(() => kpis.value.slice(0, 3))
 const extraKpis = computed(() => kpis.value.slice(3))
 
 // Tiendas: hasta 3 con nombre y las demás juntas.
-const storeSeries = computed(() => {
-  const stores = charts.value?.stores ?? []
-  const top = stores.slice(0, 3).map((store) => ({ key: `c${store.customerId}`, label: store.name, values: store.kgByPeriod }))
-  const rest = stores.slice(3)
+function storeSeries(data: DashboardCharts): ChartSeries[] | null {
+  if (!data.stores) return null
+  const top = data.stores.slice(0, 3).map((store) => ({ key: `c${store.customerId}`, label: store.name, values: store.kgByPeriod }))
+  const rest = data.stores.slice(3)
   if (rest.length === 1 && rest[0]) top.push({ key: `c${rest[0].customerId}`, label: rest[0].name, values: rest[0].kgByPeriod })
   else if (rest.length > 1)
     top.push({
       key: 'otras',
       label: `Otras ${rest.length} tiendas`,
-      values: (charts.value?.labels ?? []).map((_, i) => rest.reduce((total, store) => total + (store.kgByPeriod[i] ?? 0), 0)),
+      values: data.labels.map((_, i) => rest.reduce((total, store) => total + (store.kgByPeriod[i] ?? 0), 0)),
     })
   return top
-})
+}
 
 const herdSummary = computed(() => {
   const herd = summary.value?.herd
   const health = summary.value?.health
   return [herd ? `${herd.cattleTotal} vacunos · ${herd.goatsTotal} caprinos` : '', health ? `${health.animals.length} con retiro` : ''].filter(Boolean).join(' · ')
 })
-const livestockSummary = computed(() =>
-  [charts.value?.births ? `${number(sum(charts.value.births), 0)} crías` : '', charts.value?.milking ? `${number(sum(charts.value.milking), 0)} L ordeñados` : '']
-    .filter(Boolean)
-    .join(' · '),
-)
-const cheeseSummary = computed(() =>
-  [
-    charts.value?.milkPurchases ? `${number(sum(charts.value.milkPurchases), 0)} L comprados` : '',
-    charts.value?.batches ? `${number(sum(charts.value.batches), 0)} kg producidos` : '',
-    charts.value?.cheeseSold ? `${number(sum(charts.value.cheeseSold), 0)} kg vendidos` : '',
-  ]
-    .filter(Boolean)
-    .join(' · '),
-)
-const storesSummary = computed(() => {
-  const stores = charts.value?.stores ?? []
+function storesSummary(_series: ChartSeries[], data: DashboardCharts): string {
+  const stores = data.stores ?? []
   return stores.length ? `${stores.length} tiendas · ${number(stores.reduce((total, store) => total + store.kg, 0), 0)} kg de canasta` : 'Sin entregas'
-})
+}
 
 const quickLinks = [
   { label: 'Registrar ordeña', to: '/panel/ordena' },
@@ -265,62 +230,97 @@ const quickLinks = [
         </UiCollapse>
       </template>
 
-      <!-- Gráficas -->
+      <!-- Gráficas: cada una en su tarjeta, con su propio filtro -->
       <section v-if="summary && (summary.herd || summary.cheese || summary.milking)" class="stack" aria-labelledby="dash-charts">
         <div class="dash-charts-head">
-          <div>
-            <h2 id="dash-charts">Gráficas</h2>
-            <p class="panel-muted">{{ groupRange[group] }} · pasa el cursor o toca una barra para ver el detalle</p>
-          </div>
-          <div class="dash-segment" role="group" aria-label="Agrupar">
-            <UiChip v-for="(label, key) in groupLabels" :key="key" :pressed="group === key" @click="group = key">{{ label }}</UiChip>
-          </div>
+          <h2 id="dash-charts">Gráficas</h2>
+          <p class="panel-muted">Cada gráfica tiene su filtro: por día, semana, mes o año, y de qué fecha a qué fecha. Pasa el cursor o toca una barra para ver el detalle.</p>
         </div>
-        <UiLoadError v-if="chartsError" :message="chartsError" @retry="loadCharts" />
-        <p v-else-if="!charts" aria-busy="true">Cargando gráficas…</p>
-        <div v-else class="stack" :aria-busy="loadingCharts" :class="{ 'is-loading': loadingCharts }">
-          <UiCollapse v-if="charts.births || charts.milking" title="Ganado y ordeña" :summary="livestockSummary" storage-key="panel-g-ganado" tone="goat">
-            <div class="dash-grid">
-              <article v-if="charts.births" class="dash-chart">
-                <h3>Partos: crías nacidas</h3>
-                <UiChart title="Partos: crías nacidas" hide-title :labels="charts.labels" :series="charts.births" unit="crías" unit-singular="cría" :decimals="0" :period-word="periodWord" :partial-last="group !== 'day'" />
-              </article>
-              <article v-if="charts.milking" class="dash-chart">
-                <h3>Ordeña propia</h3>
-                <UiChart title="Ordeña propia" hide-title kind="line" :labels="charts.labels" :series="charts.milking" unit="L" :period-word="periodWord" :partial-last="group !== 'day'" />
-              </article>
-            </div>
-          </UiCollapse>
 
-          <UiCollapse v-if="charts.milkPurchases || charts.batches" title="Leche y quesería" :summary="cheeseSummary" :default-open="false" storage-key="panel-g-queseria" tone="cheese">
-            <div class="dash-grid">
-              <article v-if="charts.milkPurchases" class="dash-chart">
-                <h3>Leche comprada por productor</h3>
-                <UiChart title="Leche comprada por productor" hide-title kind="line" :labels="charts.labels" :series="charts.milkPurchases.slice(0, 4)" unit="L" :decimals="0" :period-word="periodWord" :partial-last="group !== 'day'" />
-              </article>
-              <article v-if="charts.batches" class="dash-chart">
-                <h3>Tandas: queso producido</h3>
-                <UiChart title="Tandas: queso producido" hide-title :labels="charts.labels" :series="charts.batches" unit="kg" :period-word="periodWord" :partial-last="group !== 'day'" />
-              </article>
-              <article v-if="charts.batchPieces" class="dash-chart">
-                <h3>Tandas: piezas producidas</h3>
-                <UiChart title="Tandas: piezas producidas" hide-title :labels="charts.labels" :series="charts.batchPieces" unit="piezas" unit-singular="pieza" :decimals="0" :period-word="periodWord" :partial-last="group !== 'day'" />
-              </article>
-              <article v-if="charts.cheeseSold" class="dash-chart">
-                <h3>Consumo de queso (vendido)</h3>
-                <UiChart title="Consumo de queso (vendido)" hide-title :labels="charts.labels" :series="charts.cheeseSold" unit="kg" :period-word="periodWord" :partial-last="group !== 'day'" />
-              </article>
-              <article v-if="charts.asadero" class="dash-chart">
-                <h3>Asadero: comprado contra vendido</h3>
-                <UiChart title="Asadero: comprado contra vendido" hide-title :labels="charts.labels" :series="charts.asadero" unit="pzas" :decimals="0" :period-word="periodWord" :partial-last="group !== 'day'" />
-              </article>
-            </div>
-          </UiCollapse>
+        <template v-if="canVisit('/panel/reproduccion')">
+          <DashboardChart
+            title="Partos: crías nacidas"
+            source="births"
+            :pick="(data) => data.births"
+            unit="crías"
+            unit-singular="cría"
+            :decimals="0"
+            tone="cattle"
+            storage-key="partos"
+          />
+        </template>
+        <DashboardChart v-if="canVisit('/panel/ordena')" title="Ordeña propia" source="milking" :pick="(data) => data.milking" unit="L" kind="line" tone="goat" storage-key="ordena" />
 
-          <UiCollapse v-if="charts.stores" title="Consumo de canasta por tienda" :summary="storesSummary" :default-open="false" storage-key="panel-g-tiendas" tone="cheese">
-            <p v-if="charts.stores.length === 0" class="panel-muted">Sin entregas a tiendas en el periodo.</p>
-            <template v-else>
-              <div class="table-scroll">
+        <template v-if="summary.cheese">
+          <DashboardChart
+            title="Leche comprada por productor"
+            source="milkPurchases"
+            :pick="(data) => data.milkPurchases?.slice(0, 4) ?? null"
+            unit="L"
+            :decimals="0"
+            kind="line"
+            tone="cheese"
+            storage-key="leche-comprada"
+            :default-open="false"
+          />
+          <DashboardChart
+            title="Tandas: queso producido"
+            description="Kilos de canasta y panela que salieron de las tandas."
+            source="batches"
+            :pick="(data) => data.batches"
+            unit="kg"
+            tone="cheese"
+            storage-key="tandas-kg"
+            :default-open="false"
+          />
+          <DashboardChart
+            title="Tandas: piezas producidas"
+            description="Canasta: las piezas anotadas en la tanda. Panela: cada pieza es 1 kg."
+            source="batches"
+            :pick="(data) => data.batchPieces"
+            unit="piezas"
+            unit-singular="pieza"
+            :decimals="0"
+            tone="cheese"
+            storage-key="tandas-piezas"
+            :default-open="false"
+          />
+          <DashboardChart
+            v-if="canVisit('/panel/ventas/pedidos-web')"
+            title="Consumo de queso (vendido)"
+            source="sold"
+            :pick="(data) => data.cheeseSold"
+            unit="kg"
+            tone="cheese"
+            storage-key="queso-vendido"
+            :default-open="false"
+          />
+          <DashboardChart
+            v-if="canVisit('/panel/ventas/pedidos-web')"
+            title="Asadero: comprado contra vendido"
+            source="sold"
+            :pick="(data) => data.asadero"
+            unit="piezas"
+            unit-singular="pieza"
+            :decimals="0"
+            tone="cheese"
+            storage-key="asadero"
+            :default-open="false"
+          />
+          <DashboardChart
+            v-if="canVisit('/panel/ventas/pedidos-web')"
+            title="Consumo de canasta por tienda"
+            source="sold"
+            :pick="storeSeries"
+            unit="kg"
+            tone="cheese"
+            storage-key="tiendas"
+            :default-open="false"
+            :summarize="storesSummary"
+          >
+            <template #extra="{ charts: data }">
+              <p v-if="!data.stores || data.stores.length === 0" class="panel-muted">Sin entregas a tiendas en el periodo.</p>
+              <div v-else class="table-scroll">
                 <table class="dash-table">
                   <thead>
                     <tr>
@@ -329,7 +329,7 @@ const quickLinks = [
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="store in charts.stores" :key="store.customerId">
+                    <tr v-for="store in data.stores" :key="store.customerId">
                       <th scope="row">{{ store.name }}</th>
                       <td>{{ store.deliveries }}</td>
                       <td>{{ store.pieces }}</td>
@@ -340,13 +340,9 @@ const quickLinks = [
                   </tbody>
                 </table>
               </div>
-              <article class="dash-chart">
-                <h3>Kilos de canasta por tienda, por {{ periodWord }}</h3>
-                <UiChart title="Kilos de canasta por tienda" hide-title :labels="charts.labels" :series="storeSeries" unit="kg" :period-word="periodWord" :partial-last="group !== 'day'" />
-              </article>
             </template>
-          </UiCollapse>
-        </div>
+          </DashboardChart>
+        </template>
       </section>
     </div>
   </UiBasePage>
@@ -403,15 +399,9 @@ const quickLinks = [
 .dash-withdrawals li:first-child, .dash-herd li:first-child { border-top: 0; }
 .dash-withdrawals li > span:last-child { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 
-.dash-charts-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 8px 16px; }
 .dash-charts-head h2 { margin: 0; }
 .dash-charts-head p { margin: 2px 0 0; font-size: 0.88rem; }
-.dash-segment { display: flex; flex-wrap: wrap; gap: 6px; }
-.dash-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); }
-.dash-chart { min-width: 0; padding: 16px; border: 1px solid var(--color-border-light); border-radius: 12px; background: var(--color-bg-light, transparent); }
-.dash-chart h3 { margin: 0 0 10px; font-size: 0.98rem; }
-.is-loading { opacity: 0.6; }
-.dash-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 14px; }
+.dash-table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }
 .dash-table th, .dash-table td { padding: 8px; text-align: right; border-bottom: 1px solid var(--color-border-light); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dash-table th[scope='row'], .dash-table thead th:first-child { text-align: left; }
 .table-scroll { overflow-x: auto; }

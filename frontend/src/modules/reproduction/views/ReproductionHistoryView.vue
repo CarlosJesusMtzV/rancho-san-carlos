@@ -4,7 +4,9 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
-import { UiBasePage, UiButton, UiCard, UiChart, UiChip, UiCollapse, UiField, UiLoadError, UiTable, UiToast } from '../../../shared/components'
+import { UiBasePage, UiButton, UiCard, UiChart, UiChartFilter, UiChip, UiCollapse, UiField, UiLoadError, UiTable, UiToast } from '../../../shared/components'
+import { useChartFilter } from '../../../shared/utils/chartFilter'
+import { makePeriods, periodIndex, periodResets, periodWords, todayIsoLocal } from '../../../shared/utils/periods'
 import { formatDate } from '../../../shared/utils/format'
 import { getHerdCatalog, type BreedItem } from '../../herd'
 import { listBirths } from '../api/reproductionApi'
@@ -105,32 +107,50 @@ const birthsPage = ref(1)
 const birthPages = computed(() => Math.max(1, Math.ceil((births.value?.length ?? 0) / PAGE)))
 const pagedBirths = computed(() => (births.value ?? []).slice((birthsPage.value - 1) * PAGE, birthsPage.value * PAGE))
 
-// Gráfica: crías nacidas por mes (12 meses hasta el último parto mostrado), por especie; sigue los filtros.
-const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
-const chartMonths = computed(() => {
-  const now = new Date()
-  const last = births.value?.[0]?.birthDate
-  const end = to.value ? new Date(`${to.value}T12:00:00`) : last && new Date(`${last}T12:00:00`) > now ? new Date(`${last}T12:00:00`) : now
-  return Array.from({ length: 12 }, (_, i) => {
-    const day = new Date(end.getFullYear(), end.getMonth() - 11 + i, 1)
-    return { key: `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}`, label: `${monthNames[day.getMonth()]} ${String(day.getFullYear()).slice(2)}`, month: day.getMonth() }
-  })
+// Gráfica: crías nacidas por periodo y por especie, con su propio filtro (día, semana, mes o año y rango);
+// también sigue los filtros de la lista (madre, especie, raza y fechas).
+const monthNames = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+const chartFilter = useChartFilter('partos-historial', 'month')
+const today = todayIsoLocal()
+const chartRange = computed(() => {
+  try {
+    return makePeriods(chartFilter.value.group, chartFilter.value.from, chartFilter.value.to)
+  } catch {
+    return null
+  }
 })
 const birthSeries = computed(() => {
-  const list = births.value ?? []
-  const count = (speciesId: 1 | 2) => chartMonths.value.map((month) => list.filter((birth) => birth.speciesId === speciesId && birth.birthDate.startsWith(month.key)).reduce((sum, birth) => sum + birth.offspringCount, 0))
+  const range = chartRange.value
+  if (!range) return []
+  const count = (speciesId: 1 | 2) => {
+    const values = range.periods.map(() => 0)
+    for (const birth of births.value ?? []) {
+      const index = birth.speciesId === speciesId ? periodIndex(range, birth.birthDate) : -1
+      if (index >= 0) values[index]! += birth.offspringCount
+    }
+    return values
+  }
   return [
     ...(species.value !== 1 ? [{ key: 'goats', label: 'Cabritos', values: count(2) }] : []),
     ...(species.value !== 2 ? [{ key: 'cattle', label: 'Becerros', values: count(1) }] : []),
   ]
 })
-// Temporada: los meses con más partos.
+// Temporada: los meses del rango con más partos (aunque la gráfica se agrupe por semana o por año).
 const seasonSummary = computed(() => {
-  const totals = chartMonths.value.map((month, i) => ({ month, total: birthSeries.value.reduce((sum, serie) => sum + (serie.values[i] ?? 0), 0) }))
-  const all = totals.reduce((sum, item) => sum + item.total, 0)
-  if (!all) return 'Sin partos en esos 12 meses'
-  const best = [...totals].sort((a, b) => b.total - a.total).slice(0, 3).filter((item) => item.total > 0)
-  return `${all} crías en 12 meses · más partos en ${best.map((item) => monthNames[item.month.month]).join(', ')}`
+  const range = chartRange.value
+  if (!range) return 'Revisa las fechas de la gráfica'
+  const byMonth = new Map<number, number>()
+  let all = 0
+  for (const birth of births.value ?? []) {
+    if (periodIndex(range, birth.birthDate) < 0 || (species.value && birth.speciesId !== species.value)) continue
+    const month = Number(birth.birthDate.slice(5, 7)) - 1
+    byMonth.set(month, (byMonth.get(month) ?? 0) + birth.offspringCount)
+    all += birth.offspringCount
+  }
+  const when = chartFilter.value.from || chartFilter.value.to ? 'en el rango elegido' : periodResets[chartFilter.value.group].toLowerCase()
+  if (!all) return `Sin partos · ${when}`
+  const best = [...byMonth.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([month]) => monthNames[month])
+  return `${all} crías · ${when} · más partos en ${best.join(', ')}`
 })
 
 onMounted(async () => {
@@ -172,16 +192,28 @@ onMounted(async () => {
 
       <UiLoadError v-if="error" :message="error" @retry="load" />
       <p v-else-if="!births" aria-busy="true">Cargando…</p>
-      <UiCollapse v-if="births && births.length" title="Partos por mes y temporada" :summary="seasonSummary" :default-open="false" storage-key="partos-grafica" tone="goat">
+      <UiCollapse v-if="births && births.length" title="Partos por temporada" :summary="seasonSummary" :default-open="false" storage-key="partos-grafica" tone="goat">
+        <UiChartFilter
+          v-model:group="chartFilter.group"
+          v-model:from="chartFilter.from"
+          v-model:to="chartFilter.to"
+          title="Crías nacidas"
+          :shown-from="chartRange?.from"
+          :shown-to="chartRange?.to"
+        />
+        <p v-if="!chartRange" class="panel-muted">Revisa las fechas: «desde» va antes de «hasta» y el rango no puede ser tan largo.</p>
         <UiChart
-          title="Crías nacidas por mes"
+          v-else
+          title="Crías nacidas"
           hide-title
-          :labels="chartMonths.map((month) => month.label)"
+          :labels="chartRange.periods.map((period) => period.label)"
           :series="birthSeries"
-          unit="crías" unit-singular="cría"
+          unit="crías"
+          unit-singular="cría"
           :decimals="0"
-          period-word="mes"
-          :partial-last="!to"
+          :period-word="periodWords[chartFilter.group]"
+          :partial-last="chartRange.partialLast"
+          :partial-text="chartRange.to < today ? `El último periodo solo cuenta hasta el ${formatDate(chartRange.to)}.` : undefined"
         />
       </UiCollapse>
       <UiCard v-if="births && !error" title="Partos" :description="`${births.length} registrado${births.length === 1 ? '' : 's'}`">

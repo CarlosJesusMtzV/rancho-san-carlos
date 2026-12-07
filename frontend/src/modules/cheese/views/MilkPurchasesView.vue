@@ -4,7 +4,9 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
-import { UiAlert, UiBasePage, UiButton, UiCard, UiChart, UiChip, UiCollapse, UiLoadError, UiMetric, UiTable } from '../../../shared/components'
+import { UiAlert, UiBasePage, UiButton, UiCard, UiChip, UiLoadError, UiMetric, UiTable } from '../../../shared/components'
+import { DashboardChart } from '../../home'
+import type { ChartSeries, DashboardCharts } from '../../home'
 import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
 import { listMilkPurchases } from '../api/cheeseApi'
 import type { MilkPurchase } from '../types/cheese'
@@ -54,42 +56,18 @@ const changeText = computed(() => {
   return `${change >= 0 ? '+' : ''}${change.toFixed(0)} % contra ${previousLabels[period.value]} (${litersFormat.format(before)} L al mismo día)`
 })
 
-// Gráfica: por día (semana y mes) o por mes (año), una serie por productor (hasta 4; con más, 3 y «Otros»).
-const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
-const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
-const buckets = computed(() => {
-  if (period.value === 'year') {
-    return Array.from({ length: 12 }, (_, i) => {
-      const day = new Date(range.value.start.getFullYear(), range.value.start.getMonth() + i, 1)
-      return { key: iso(day).slice(0, 7), label: `${monthNames[day.getMonth()]} ${String(day.getFullYear()).slice(2)}` }
-    })
-  }
-  const count = Math.round((today.getTime() - range.value.start.getTime()) / 86400000) + 1
-  return Array.from({ length: count }, (_, i) => {
-    const day = addDays(range.value.start, i)
-    return { key: iso(day), label: period.value === 'week' ? `${dayNames[day.getDay()]} ${day.getDate()}` : `${day.getDate()}/${day.getMonth() + 1}` }
-  })
-})
-const bucketOf = (date: string) => (period.value === 'year' ? date.slice(0, 7) : date)
-const producers = computed(() => {
-  const byName = new Map<string, number>()
-  for (const item of purchases.value) byName.set(item.supplierName, (byName.get(item.supplierName) ?? 0) + item.liters)
-  return [...byName.entries()].sort((a, b) => b[1] - a[1])
-})
-const series = computed(() => {
-  const names = producers.value.map(([name]) => name)
-  const shown = names.length > 4 ? names.slice(0, 3) : names
-  const values = (match: (item: MilkPurchase) => boolean) =>
-    buckets.value.map((bucket) => purchases.value.filter((item) => match(item) && bucketOf(item.purchaseDate) === bucket.key).reduce((sum, item) => sum + item.liters, 0))
-  const list = shown.map((name) => ({ key: name, label: name, values: values((item) => item.supplierName === name) }))
-  if (names.length > 4) list.push({ key: 'otros', label: 'Otros', values: values((item) => !shown.includes(item.supplierName)) })
-  return list
-})
-const producerSummary = computed(() =>
-  producers.value.length
-    ? producers.value.map(([name, liters]) => `${name.replace('Productor ', '')} ${litersFormat.format(liters)} L`).join(' · ')
-    : 'Sin compras en el periodo',
-)
+// Gráfica: litros por productor (hasta 4; con más, 3 y «Otros»), con su propio filtro de periodo y fechas.
+function producerSeries(data: DashboardCharts): ChartSeries[] | null {
+  const list = data.milkPurchases
+  if (!list) return null
+  if (list.length <= 4) return list
+  const rest = list.slice(3)
+  return [...list.slice(0, 3), { key: 'otros', label: 'Otros', values: data.labels.map((_, i) => rest.reduce((sum, serie) => sum + (serie.values[i] ?? 0), 0)) }]
+}
+function producerSummary(series: ChartSeries[]): string {
+  const totals = series.map((serie) => ({ name: serie.label, liters: serie.values.reduce((a, b) => a + b, 0) })).filter((item) => item.liters > 0)
+  return totals.length ? totals.map((item) => `${item.name.replace('Productor ', '')} ${litersFormat.format(item.liters)} L`).join(' · ') : 'Sin compras en el rango'
+}
 
 const columns = [
   { key: 'code' as const, label: 'Compra' },
@@ -154,19 +132,18 @@ onMounted(load)
           </UiCard>
         </div>
 
-        <UiCollapse title="Comparar productores" :summary="producerSummary" storage-key="leche-grafica" tone="cheese">
-          <UiChart
-            :title="`Litros comprados por productor · ${periodLabels[period].toLowerCase()}`"
-            hide-title
-            :kind="period === 'month' ? 'line' : 'bar'"
-            :labels="buckets.map((bucket) => bucket.label)"
-            :series="series"
-            unit="L"
-            :decimals="0"
-            :period-word="period === 'year' ? 'mes' : 'día'"
-            :partial-last="period === 'year'"
-          />
-        </UiCollapse>
+        <DashboardChart
+          title="Comparar productores"
+          description="Litros comprados a cada productor. Esta gráfica tiene su propio filtro, aparte del periodo de arriba."
+          source="milkPurchases"
+          :pick="producerSeries"
+          :summarize="producerSummary"
+          unit="L"
+          :decimals="0"
+          tone="cheese"
+          storage-key="leche-productores"
+          default-group="day"
+        />
 
         <UiCard title="Compras" :description="`${periodLabels[period]}: desde el ${formatDate(startIso)}`">
           <p v-if="purchases.length === 0" class="panel-muted">Sin compras de leche en este periodo.</p>

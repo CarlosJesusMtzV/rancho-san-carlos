@@ -9,16 +9,15 @@ using TecNM.Api.Modules.Sales;
 namespace TecNM.Api.Modules.WebOrders;
 
 /// <summary>
-/// Pedidos de queso desde la página. Reglas por kilos (canasta en kg, panela 1 kg y asadero 0.5 kg por pieza):
-/// hasta 4 kg se confirma y se aparta para el día; de más de 4 y hasta 10 kg el cliente pide una fecha de hoy a
-/// 2 días y espera confirmación; con más de 10 kg el rancho pone la fecha. Envío solo a Monclova o Frontera,
+/// Pedidos de queso desde la página (canasta en kg, panela 1 kg y asadero 0.5 kg por pieza). El cliente pide la
+/// cantidad que quiera y, si quiere, el día; el rancho confirma o, si no alcanza, propone opciones y el cliente
+/// elige: lo que hay y el resto otro día, todo otro día o solo lo que hay. Envío solo a Monclova o Frontera,
 /// con más de 6 kg y costo cotizado aparte. Al confirmar se aparta el queso si lo hay; al concluir queda la venta.
 /// </summary>
 public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sales)
 {
-    public const decimal ImmediateMaxKg = 4m;
-    public const decimal DateMaxKg = 10m;
-    public const int MaxDaysAhead = 2;
+    public const int MaxDaysAhead = 30;
+    private const int MaxScheduleDays = 60;
     public const decimal DeliveryMinKg = 6m;
     public static readonly string[] DeliveryCities = ["Monclova", "Frontera"];
     private const decimal MaxKg = 300m;
@@ -42,7 +41,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
             .OrderBy(product => product.Sku)
             .Select(product => new PublicProduct(product.Sku, product.Name, product.SaleUnit, product.UnitPrice, product.PieceWeightKg, product.Sku == "QSO-CAN" ? CanastaPieceKg : null))
             .ToListAsync(cancellationToken);
-        return new PublicOrderRules(ImmediateMaxKg, DateMaxKg, MaxDaysAhead, DeliveryMinKg, DeliveryCities, products);
+        return new PublicOrderRules(MaxDaysAhead, DeliveryMinKg, DeliveryCities, products);
     }
 
     public async Task<PublicOrderStatus> CreatePublicAsync(PublicOrderRequest request, CancellationToken cancellationToken)
@@ -106,15 +105,12 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
             throw ApiException.BadRequest("Elige recoger en el rancho o envío.");
         }
 
-        DateOnly? requested = null;
+        // El día es opcional: si no lo pide, el rancho lo pone al confirmar.
         var today = RanchClock.Today;
-        if (totalKg > ImmediateMaxKg && totalKg <= DateMaxKg)
+        var requested = request.RequestedDate;
+        if (requested is { } day && (day < today || day > today.AddDays(MaxDaysAhead)))
         {
-            requested = request.RequestedDate ?? throw ApiException.BadRequest($"Con más de {ImmediateMaxKg:0} kg elige para qué día lo quieres (de hoy a {MaxDaysAhead} días).");
-            if (requested < today || requested > today.AddDays(MaxDaysAhead))
-            {
-                throw ApiException.Unprocessable($"La fecha va de hoy al {today.AddDays(MaxDaysAhead):dd/MM/yyyy}.");
-            }
+            throw ApiException.Unprocessable($"La fecha va de hoy al {today.AddDays(MaxDaysAhead):dd/MM/yyyy}.");
         }
 
         var order = new WebOrder
@@ -133,19 +129,36 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         };
         db.WebOrders.Add(order);
         await db.SaveChangesAsync(cancellationToken);
-        return ToPublic(order);
+        return await ToPublicAsync(await LoadAsync(order.Id, cancellationToken, tracking: false), cancellationToken);
     }
 
-    public async Task<PublicOrderStatus> GetPublicAsync(string folio, string? phone, CancellationToken cancellationToken)
+    public async Task<PublicOrderStatus> GetPublicAsync(string folio, string? phone, CancellationToken cancellationToken) =>
+        await ToPublicAsync(await FindPublicAsync(folio, phone, cancellationToken, tracking: false), cancellationToken);
+
+    /// <summary>El cliente elige desde la página qué hacer cuando no alcanzaba.</summary>
+    public async Task<PublicOrderStatus> ChoosePublicAsync(string folio, PublicChoiceRequest request, CancellationToken cancellationToken)
+    {
+        var order = await FindPublicAsync(folio, request.Phone, cancellationToken, tracking: true);
+        await ApplyChoiceAsync(order, request.Choice, cancellationToken);
+        return await ToPublicAsync(order, cancellationToken);
+    }
+
+    private async Task<WebOrder> FindPublicAsync(string folio, string? phone, CancellationToken cancellationToken, bool tracking)
     {
         var digits = Digits(phone ?? "");
-        var order = await db.WebOrders.AsNoTracking().FirstOrDefaultAsync(item => item.Folio == folio.Trim().ToUpper(), cancellationToken);
+        var query = db.WebOrders.Include(order => order.Items).ThenInclude(item => item.Product).AsQueryable();
+        if (!tracking)
+        {
+            query = query.AsNoTracking();
+        }
+
+        var order = await query.FirstOrDefaultAsync(item => item.Folio == folio.Trim().ToUpper(), cancellationToken);
         if (order is null || digits.Length < 10 || !Digits(order.Phone).EndsWith(digits[^10..]))
         {
             throw ApiException.NotFound("No encontramos un pedido con ese folio y teléfono.");
         }
 
-        return ToPublic(order);
+        return order;
     }
 
     // ------------------------------------------------------------------ Panel
@@ -155,7 +168,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         var query = db.WebOrders.AsNoTracking().Include(order => order.Items).ThenInclude(item => item.Product).AsQueryable();
         if (TextInput.Clean(status) is { } filter)
         {
-            if (filter is not (WebOrder.Pending or WebOrder.Confirmed or WebOrder.Completed or WebOrder.Rejected or WebOrder.Cancelled))
+            if (filter is not (WebOrder.Pending or WebOrder.Offered or WebOrder.Confirmed or WebOrder.Completed or WebOrder.Rejected or WebOrder.Cancelled))
             {
                 throw ApiException.BadRequest("Estado no válido.");
             }
@@ -164,50 +177,235 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         }
 
         var orders = await query
-            .OrderBy(order => order.WebStatus == WebOrder.Pending ? 0 : order.WebStatus == WebOrder.Confirmed ? 1 : 2)
+            .OrderBy(order => order.WebStatus == WebOrder.Pending ? 0 : order.WebStatus == WebOrder.Offered ? 1 : order.WebStatus == WebOrder.Confirmed ? 2 : 3)
             .ThenBy(order => order.WebStatus == WebOrder.Confirmed ? order.ScheduledDate : null)
             .ThenByDescending(order => order.CreatedAt)
             .Take(200)
             .ToListAsync(cancellationToken);
-        return orders.Select(ToDetail).ToList();
+        return await DetailsAsync(orders, cancellationToken);
     }
 
     public async Task<WebOrderDetail> GetAsync(int id, CancellationToken cancellationToken) =>
-        ToDetail(await LoadAsync(id, cancellationToken, tracking: false));
+        await DetailAsync(await LoadAsync(id, cancellationToken, tracking: false), cancellationToken);
 
     public async Task<WebOrdersSummary> GetSummaryAsync(CancellationToken cancellationToken)
     {
         var today = RanchClock.Today;
         var rows = await db.WebOrders.AsNoTracking()
-            .Where(order => order.WebStatus == WebOrder.Pending || order.WebStatus == WebOrder.Confirmed)
+            .Where(order => order.WebStatus == WebOrder.Pending || order.WebStatus == WebOrder.Offered || order.WebStatus == WebOrder.Confirmed)
             .Select(order => new { order.WebStatus, order.ScheduledDate })
             .ToListAsync(cancellationToken);
         return new WebOrdersSummary(
             rows.Count(row => row.WebStatus == WebOrder.Pending),
             rows.Count(row => row.WebStatus == WebOrder.Confirmed),
-            rows.Count(row => row.WebStatus == WebOrder.Confirmed && row.ScheduledDate <= today));
+            rows.Count(row => row.WebStatus == WebOrder.Confirmed && row.ScheduledDate <= today),
+            rows.Count(row => row.WebStatus == WebOrder.Offered));
     }
 
     public async Task<WebOrderDetail> ConfirmAsync(int id, ConfirmWebOrderRequest request, CancellationToken cancellationToken)
     {
         var order = await LoadAsync(id, cancellationToken);
-        if (order.WebStatus != WebOrder.Pending)
+        if (order.WebStatus is not (WebOrder.Pending or WebOrder.Offered))
         {
-            throw ApiException.Conflict("Solo se confirma un pedido recibido.");
+            throw ApiException.Conflict("Solo se confirma un pedido recibido o con propuesta.");
         }
 
+        var scheduled = ValidDate(request.ScheduledDate ?? order.RequestedDate ?? RanchClock.Today);
+        SetShipping(order, request.ShippingCost);
+        order.ResponseNotes = ValidNotes(request.ResponseNotes);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await ConfirmAndReserveAsync(order, scheduled, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return await DetailAsync(order, cancellationToken);
+    }
+
+    /// <summary>No alcanza: guarda lo que hay de cada queso y el día propuesto; el cliente elige en la página o por WhatsApp.</summary>
+    public async Task<WebOrderDetail> OfferAsync(int id, OfferWebOrderRequest request, CancellationToken cancellationToken)
+    {
+        var order = await LoadAsync(id, cancellationToken);
+        if (order.WebStatus is not (WebOrder.Pending or WebOrder.Offered))
+        {
+            throw ApiException.Conflict("Solo se proponen opciones a un pedido recibido.");
+        }
+
+        var offerDate = request.OfferDate ?? throw ApiException.BadRequest("Pon el día en que tendrás lo que falta.");
+        ValidDate(offerDate);
+        SetShipping(order, request.ShippingCost);
+        order.ResponseNotes = ValidNotes(request.ResponseNotes);
+
+        var available = await AvailableAsync(order, cancellationToken);
+        var complete = true;
+        foreach (var item in ActiveItems(order))
+        {
+            var (quantity, _) = Fit(item, available.GetValueOrDefault(item.ProductId));
+            item.AvailableQuantity = quantity;
+            complete &= quantity == item.Quantity;
+        }
+
+        if (complete)
+        {
+            throw ApiException.Conflict("Sí alcanza todo el pedido: confírmalo.");
+        }
+
+        order.OfferDate = offerDate;
+        order.WebStatus = WebOrder.Offered;
+        await db.SaveChangesAsync(cancellationToken);
+        return await DetailAsync(order, cancellationToken);
+    }
+
+    /// <summary>El cliente contestó por WhatsApp o teléfono: se registra su elección desde el panel.</summary>
+    public async Task<WebOrderDetail> ChooseAsync(int id, ChooseWebOrderRequest request, CancellationToken cancellationToken)
+    {
+        var order = await LoadAsync(id, cancellationToken);
+        await ApplyChoiceAsync(order, request.Choice, cancellationToken);
+        return await DetailAsync(order, cancellationToken);
+    }
+
+    /// <summary>
+    /// «later»: todo para el día propuesto. «partial»: el pedido se ajusta a lo que hay ahora y se aparta para hoy.
+    /// «split»: igual que «partial» y lo que falta va en un pedido complemento (folio con -R) para el día propuesto.
+    /// Lo disponible se vuelve a contar al elegir, por si se vendió algo mientras tanto.
+    /// </summary>
+    private async Task ApplyChoiceAsync(WebOrder order, string? choice, CancellationToken cancellationToken)
+    {
+        // Todo o nada: el cliente, el encargo y el complemento se guardan juntos.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await ApplyChoiceCoreAsync(order, choice, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private async Task ApplyChoiceCoreAsync(WebOrder order, string? choice, CancellationToken cancellationToken)
+    {
+        if (order.WebStatus != WebOrder.Offered)
+        {
+            throw ApiException.Conflict(order.WebStatus == WebOrder.Pending ? "El rancho aún no te propone opciones." : "Ese pedido ya tiene respuesta.");
+        }
+
+        choice = TextInput.Clean(choice)?.ToLowerInvariant();
+        if (choice is not (WebOrder.ChoiceSplit or WebOrder.ChoiceLater or WebOrder.ChoicePartial))
+        {
+            throw ApiException.BadRequest("Elige una opción: lo que hay y el resto después, todo junto después o solo lo que hay.");
+        }
+
+        var offerDate = order.OfferDate!.Value;
+        order.OfferChoice = choice;
+        if (choice == WebOrder.ChoiceLater)
+        {
+            await ConfirmAndReserveAsync(order, offerDate < RanchClock.Today ? RanchClock.Today : offerDate, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        var available = await AvailableAsync(order, cancellationToken);
+        var rest = new List<WebOrderItem>();
+        var nowKg = 0m;
+        foreach (var item in ActiveItems(order).ToList())
+        {
+            var (quantity, pieces) = Fit(item, available.GetValueOrDefault(item.ProductId));
+            if (quantity < item.Quantity)
+            {
+                var restPieces = item.Pieces is short asked ? (short?)(asked - (pieces ?? 0)) : null;
+                rest.Add(new WebOrderItem { ProductId = item.ProductId, Product = item.Product, Quantity = item.Quantity - quantity, Pieces = restPieces is > 0 ? restPieces : null });
+            }
+
+            nowKg += ItemKg(item.Product, quantity);
+        }
+
+        if (nowKg <= 0)
+        {
+            throw ApiException.Conflict($"Ya no hay queso disponible para entregarte ahora; elige «todo junto» para el {offerDate:dd/MM/yyyy}.");
+        }
+
+        order.OriginalKg = order.TotalKg;
+        foreach (var item in ActiveItems(order).ToList())
+        {
+            var (quantity, pieces) = Fit(item, available.GetValueOrDefault(item.ProductId));
+            if (quantity <= 0)
+            {
+                item.DeletedAt = DateTime.UtcNow;
+                continue;
+            }
+
+            item.Quantity = quantity;
+            item.Pieces = pieces;
+        }
+
+        order.TotalKg = nowKg;
+        await ConfirmAndReserveAsync(order, RanchClock.Today, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+
+        if (choice == WebOrder.ChoiceSplit && rest.Count > 0)
+        {
+            var complement = new WebOrder
+            {
+                Folio = $"{order.Folio}-R",
+                CustomerName = order.CustomerName,
+                Phone = order.Phone,
+                Email = order.Email,
+                DeliveryType = order.DeliveryType,
+                DeliveryCity = order.DeliveryCity,
+                DeliveryAddress = order.DeliveryAddress,
+                RequestedDate = offerDate,
+                TotalKg = rest.Sum(item => ItemKg(item.Product, item.Quantity)),
+                WebStatus = WebOrder.Confirmed,
+                ScheduledDate = offerDate < RanchClock.Today ? RanchClock.Today : offerDate,
+                ShippingCost = order.ShippingCost,
+                CustomerNotes = order.CustomerNotes,
+                CustomerId = order.CustomerId,
+                OfferChoice = WebOrder.ChoiceSplit,
+                ParentId = order.Id,
+                Items = rest.Select(item => new WebOrderItem { ProductId = item.ProductId, Quantity = item.Quantity, Pieces = item.Pieces }).ToList(),
+            };
+            db.WebOrders.Add(complement);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>Confirma con su fecha y, si hay queso, lo aparta ya en un encargo de ventas; si no, se aparta al entregar.</summary>
+    private async Task ConfirmAndReserveAsync(WebOrder order, DateOnly scheduled, CancellationToken cancellationToken)
+    {
+        order.CustomerId ??= await FindOrCreateCustomerAsync(order, cancellationToken);
+        order.ScheduledDate = scheduled;
+        order.WebStatus = WebOrder.Confirmed;
+        var lines = await AllocateAsync(order, cancellationToken, throwIfShort: false);
+        if (lines is not null)
+        {
+            var created = await sales.CreateWebOrderReservationAsync(OrderRequest(order, lines, scheduled, null), cancellationToken);
+            order.OrderId = created.Id;
+        }
+    }
+
+    private static DateOnly ValidDate(DateOnly date)
+    {
         var today = RanchClock.Today;
-        var scheduled = request.ScheduledDate
-            ?? (order.TotalKg <= ImmediateMaxKg ? today : order.RequestedDate)
-            ?? throw ApiException.BadRequest($"Con más de {DateMaxKg:0} kg pon la fecha en que quedará el pedido.");
-        if (scheduled < today || scheduled > today.AddDays(60))
+        if (date < today || date > today.AddDays(MaxScheduleDays))
         {
-            throw ApiException.Unprocessable("La fecha va de hoy a 60 días.");
+            throw ApiException.Unprocessable($"La fecha va de hoy a {MaxScheduleDays} días.");
         }
 
+        return date;
+    }
+
+    private static string? ValidNotes(string? value)
+    {
+        var notes = TextInput.Clean(value);
+        if (notes?.Length > 255)
+        {
+            throw ApiException.BadRequest("El mensaje admite hasta 255 caracteres.");
+        }
+
+        return notes;
+    }
+
+    private static void SetShipping(WebOrder order, decimal? shippingCost)
+    {
         if (order.DeliveryType == Order.HomeDelivery)
         {
-            var cost = request.ShippingCost ?? throw ApiException.BadRequest($"Pon el costo del envío a {order.DeliveryCity}.");
+            var cost = shippingCost ?? throw ApiException.BadRequest($"Pon el costo del envío a {order.DeliveryCity}.");
             if (cost < 0 || cost > 100_000 || !TextInput.HasTwoDecimalsAtMost(cost))
             {
                 throw ApiException.Unprocessable("El costo del envío va de $0 a $100,000 con dos decimales como máximo.");
@@ -215,32 +413,10 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
 
             order.ShippingCost = cost;
         }
-        else if (request.ShippingCost is > 0)
+        else if (shippingCost is > 0)
         {
             throw ApiException.BadRequest("Un pedido para recoger no lleva envío.");
         }
-
-        var notes = TextInput.Clean(request.ResponseNotes);
-        if (notes?.Length > 255)
-        {
-            throw ApiException.BadRequest("El mensaje admite hasta 255 caracteres.");
-        }
-
-        order.CustomerId ??= await FindOrCreateCustomerAsync(order, cancellationToken);
-        order.ScheduledDate = scheduled;
-        order.ResponseNotes = notes;
-        order.WebStatus = WebOrder.Confirmed;
-
-        // Si hay queso, se aparta ya en un encargo; si no, se aparta al entregar.
-        var lines = await AllocateAsync(order, cancellationToken, throwIfShort: false);
-        if (lines is not null)
-        {
-            var created = await sales.CreateOrderAsync(OrderRequest(order, lines, scheduled, null), cancellationToken);
-            order.OrderId = created.Id;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-        return ToDetail(order);
     }
 
     public async Task<WebOrderDetail> CompleteAsync(int id, CompleteWebOrderRequest request, CancellationToken cancellationToken)
@@ -277,13 +453,13 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         order.Handoff = handoff;
         order.WebStatus = WebOrder.Completed;
         await db.SaveChangesAsync(cancellationToken);
-        return ToDetail(order);
+        return await DetailAsync(order, cancellationToken);
     }
 
     public async Task<WebOrderDetail> RejectAsync(int id, RejectWebOrderRequest request, CancellationToken cancellationToken)
     {
         var order = await LoadAsync(id, cancellationToken);
-        if (order.WebStatus != WebOrder.Pending)
+        if (order.WebStatus is not (WebOrder.Pending or WebOrder.Offered))
         {
             throw ApiException.Conflict("Solo se rechaza un pedido recibido; uno confirmado se cancela.");
         }
@@ -296,13 +472,13 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
 
         order.WebStatus = WebOrder.Rejected;
         await db.SaveChangesAsync(cancellationToken);
-        return ToDetail(order);
+        return await DetailAsync(order, cancellationToken);
     }
 
     public async Task<WebOrderDetail> CancelAsync(int id, RejectWebOrderRequest request, CancellationToken cancellationToken)
     {
         var order = await LoadAsync(id, cancellationToken);
-        if (order.WebStatus is not (WebOrder.Pending or WebOrder.Confirmed))
+        if (order.WebStatus is not (WebOrder.Pending or WebOrder.Offered or WebOrder.Confirmed))
         {
             throw ApiException.Conflict("Ese pedido ya está cerrado.");
         }
@@ -315,7 +491,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         order.ResponseNotes = TextInput.Clean(request.ResponseNotes) ?? order.ResponseNotes;
         order.WebStatus = WebOrder.Cancelled;
         await db.SaveChangesAsync(cancellationToken);
-        return ToDetail(order);
+        return await DetailAsync(order, cancellationToken);
     }
 
     // ------------------------------------------------------------------ Apoyo
@@ -379,7 +555,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
     /// <summary>Reparte lo pedido entre las existencias, de lo más viejo a lo más nuevo. Null si no alcanza.</summary>
     private async Task<List<OrderLineRequest>?> AllocateAsync(WebOrder order, CancellationToken cancellationToken, bool throwIfShort)
     {
-        var productIds = order.Items.Select(item => item.ProductId).ToList();
+        var productIds = ActiveItems(order).Select(item => item.ProductId).ToList();
         var stock = await db.CheeseStock.AsNoTracking()
             .Where(item => productIds.Contains(item.ProductId) && item.Available > 0)
             .OrderBy(item => item.EntryDate).ThenBy(item => item.Code)
@@ -387,7 +563,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         var prices = await db.Products.AsNoTracking().Where(product => productIds.Contains(product.Id))
             .ToDictionaryAsync(product => product.Id, cancellationToken);
         var lines = new List<OrderLineRequest>();
-        foreach (var item in order.Items)
+        foreach (var item in ActiveItems(order))
         {
             var pending = item.Quantity;
             foreach (var entry in stock.Where(entry => entry.ProductId == item.ProductId))
@@ -417,6 +593,42 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         }
 
         return lines;
+    }
+
+    private static IEnumerable<WebOrderItem> ActiveItems(WebOrder order) => order.Items.Where(item => item.DeletedAt == null);
+
+    private static decimal ItemKg(Product product, decimal quantity) =>
+        product.SaleUnit == Product.UnitKg ? quantity : quantity * (product.PieceWeightKg ?? 1m);
+
+    /// <summary>Existencia disponible por producto (kg de canasta, piezas de panela y asadero).</summary>
+    private async Task<Dictionary<int, decimal>> AvailableAsync(WebOrder order, CancellationToken cancellationToken) =>
+        await AvailableAsync(ActiveItems(order).Select(item => item.ProductId).Distinct().ToList(), cancellationToken);
+
+    private async Task<Dictionary<int, decimal>> AvailableAsync(IReadOnlyCollection<int> productIds, CancellationToken cancellationToken)
+    {
+        var rows = await db.CheeseStock.AsNoTracking()
+            .Where(item => productIds.Contains(item.ProductId) && item.Available > 0)
+            .Select(item => new { item.ProductId, item.Available })
+            .ToListAsync(cancellationToken);
+        return rows.GroupBy(row => row.ProductId).ToDictionary(group => group.Key, group => group.Sum(row => row.Available));
+    }
+
+    /// <summary>Cuánto de un renglón cabe en lo disponible: piezas enteras de panela y asadero, y la canasta por piezas en piezas de unos 5 kg.</summary>
+    private static (decimal Quantity, short? Pieces) Fit(WebOrderItem item, decimal available)
+    {
+        if (available >= item.Quantity)
+        {
+            return (item.Quantity, item.Pieces);
+        }
+
+        if (item.Pieces is not null)
+        {
+            var pieces = (short)Math.Floor(available / CanastaPieceKg);
+            return pieces > 0 ? (pieces * CanastaPieceKg, pieces) : (0m, null);
+        }
+
+        var quantity = item.Product.SaleUnit == Product.UnitPiece ? decimal.Floor(available) : decimal.Round(available, 3, MidpointRounding.ToZero);
+        return (Math.Max(0m, quantity), null);
     }
 
     private static SaveOrderRequest OrderRequest(WebOrder order, IReadOnlyList<OrderLineRequest> lines, DateOnly? scheduled, DeliverNowRequest? deliverNow)
@@ -472,54 +684,103 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
     private async Task<string> NextFolioAsync(DateOnly day, CancellationToken cancellationToken)
     {
         var prefix = $"SC-{day:yyMMdd}-";
-        var count = await db.WebOrders.IgnoreQueryFilters().CountAsync(order => order.Folio.StartsWith(prefix), cancellationToken);
+        // Los complementos (folio con -R) no cuentan para el consecutivo.
+        var count = await db.WebOrders.IgnoreQueryFilters().CountAsync(order => order.Folio.StartsWith(prefix) && order.Folio.Length == prefix.Length + 3, cancellationToken);
         return $"{prefix}{count + 1:000}";
     }
-
-    public static string RuleFor(decimal totalKg) =>
-        totalKg <= ImmediateMaxKg ? "Hasta 4 kg: confirmar y apartar para hoy"
-        : totalKg <= DateMaxKg ? "De 4 a 10 kg: el cliente pidió fecha; confirmar"
-        : "Más de 10 kg: el rancho pone la fecha";
 
     private static string StatusLabel(WebOrder order) => order.WebStatus switch
     {
         WebOrder.Pending => "Recibido, por confirmar",
+        WebOrder.Offered => "No alcanza: elige una opción",
         WebOrder.Confirmed => "Confirmado y apartado",
         WebOrder.Completed => order.Handoff == WebOrder.HandoffShipped ? "Enviado" : "Entregado",
         WebOrder.Rejected => "No se pudo surtir",
         _ => "Cancelado",
     };
 
-    private static PublicOrderStatus ToPublic(WebOrder order)
+    private async Task<(string? Parent, string? FollowUp)> RelatedFoliosAsync(WebOrder order, CancellationToken cancellationToken)
     {
+        var parent = order.ParentId is int parentId
+            ? await db.WebOrders.AsNoTracking().Where(item => item.Id == parentId).Select(item => item.Folio).FirstOrDefaultAsync(cancellationToken)
+            : null;
+        var followUp = await db.WebOrders.AsNoTracking().Where(item => item.ParentId == order.Id).Select(item => item.Folio).FirstOrDefaultAsync(cancellationToken);
+        return (parent, followUp);
+    }
+
+    private async Task<PublicOrderStatus> ToPublicAsync(WebOrder order, CancellationToken cancellationToken)
+    {
+        var (parent, followUp) = await RelatedFoliosAsync(order, cancellationToken);
+        var items = ActiveItems(order).ToList();
+        var availableKg = order.WebStatus == WebOrder.Offered ? items.Sum(item => ItemKg(item.Product, item.AvailableQuantity ?? 0)) : (decimal?)null;
+        var lines = items.Select(item => new PublicOrderLineStatus(item.Product.Name, item.Product.SaleUnit, item.Quantity, ItemKg(item.Product, item.Quantity), item.Pieces,
+            order.WebStatus == WebOrder.Offered ? item.AvailableQuantity : null,
+            order.WebStatus == WebOrder.Offered ? ItemKg(item.Product, item.AvailableQuantity ?? 0) : null)).ToList();
+        var confirmed = order.DeliveryType == Order.HomeDelivery
+            ? $"Confirmado para el {order.ScheduledDate:dd/MM/yyyy}, envío a {order.DeliveryCity} con costo de ${order.ShippingCost:0.##}."
+            : $"Confirmado y apartado: pásalo a recoger a Castaños el {order.ScheduledDate:dd/MM/yyyy}.";
+        if (order.OriginalKg is { } original && order.WebStatus == WebOrder.Confirmed)
+        {
+            confirmed += $" Se ajustó a lo que había: {Kg(order.TotalKg)} de {Kg(original)}.";
+        }
+
+        if (followUp is not null)
+        {
+            confirmed += $" Lo que falta va con el folio {followUp} para el {order.OfferDate:dd/MM/yyyy}.";
+        }
+
+        if (parent is not null)
+        {
+            confirmed += $" Es lo que faltaba de tu pedido {parent}.";
+        }
+
         var message = order.WebStatus switch
         {
-            WebOrder.Pending when order.TotalKg <= ImmediateMaxKg => "Recibimos tu pedido. Te confirmamos por teléfono si hay queso para apartártelo hoy.",
-            WebOrder.Pending when order.TotalKg <= DateMaxKg => $"Recibimos tu pedido para el {order.RequestedDate:dd/MM/yyyy}. Espera nuestra confirmación.",
-            WebOrder.Pending => "Recibimos tu pedido. Por ser más de 10 kg te diremos para qué día puede quedar.",
-            WebOrder.Confirmed => order.DeliveryType == Order.HomeDelivery
-                ? $"Confirmado para el {order.ScheduledDate:dd/MM/yyyy}, envío a {order.DeliveryCity} con costo de ${order.ShippingCost:0.##}."
-                : $"Confirmado y apartado: pásalo a recoger a Castaños el {order.ScheduledDate:dd/MM/yyyy}.",
+            WebOrder.Pending => order.RequestedDate is { } day
+                ? $"Recibimos tu pedido para el {day:dd/MM/yyyy}. Te confirmamos por teléfono o WhatsApp."
+                : "Recibimos tu pedido. Te confirmamos por teléfono o WhatsApp.",
+            WebOrder.Offered => $"Por ahora no nos alcanza para todo: tenemos {Kg(availableKg ?? 0)} de {Kg(order.TotalKg)}. Elige si quieres lo que hay ahora y el resto el {order.OfferDate:dd/MM/yyyy}, todo junto el {order.OfferDate:dd/MM/yyyy} o solo lo que hay.",
+            WebOrder.Confirmed => confirmed,
             WebOrder.Completed => order.Handoff == WebOrder.HandoffShipped ? "Tu pedido se envió. ¡Gracias!" : "Tu pedido se entregó. ¡Gracias!",
             WebOrder.Rejected => "No pudimos surtir tu pedido.",
             _ => "El pedido se canceló.",
         };
         return new PublicOrderStatus(order.Folio, order.WebStatus, StatusLabel(order), order.TotalKg, order.DeliveryType, order.DeliveryCity,
-            order.RequestedDate, order.ScheduledDate, order.ShippingCost, order.ResponseNotes, message);
+            order.RequestedDate, order.ScheduledDate, order.ShippingCost, order.ResponseNotes, message, lines,
+            order.OfferDate, availableKg, order.OfferChoice, order.OriginalKg, followUp, parent);
     }
 
-    private static WebOrderDetail ToDetail(WebOrder order)
+    private async Task<WebOrderDetail> DetailAsync(WebOrder order, CancellationToken cancellationToken) =>
+        (await DetailsAsync([order], cancellationToken))[0];
+
+    /// <summary>Detalles con la existencia actual (para ver si alcanza) y los folios del pedido original o su complemento.</summary>
+    private async Task<IReadOnlyList<WebOrderDetail>> DetailsAsync(IReadOnlyList<WebOrder> orders, CancellationToken cancellationToken)
     {
-        var lines = order.Items.Select(item =>
-            {
-                var kg = item.Product.SaleUnit == Product.UnitKg ? item.Quantity : item.Quantity * (item.Product.PieceWeightKg ?? 1m);
-                return new WebOrderLine(item.ProductId, item.Product.Sku, item.Product.Name, item.Product.SaleUnit, item.Quantity, kg, item.Product.UnitPrice,
-                    decimal.Round(item.Quantity * (item.Product.UnitPrice ?? 0), 2), item.Pieces);
-            })
-            .ToList();
-        return new WebOrderDetail(order.Id, order.Folio, order.CreatedAt, order.CustomerName, order.Phone, order.Email, order.DeliveryType, order.DeliveryCity,
-            order.DeliveryAddress, order.RequestedDate, order.TotalKg, lines.Sum(line => line.Total) + (order.ShippingCost ?? 0), order.WebStatus, RuleFor(order.TotalKg),
-            order.ScheduledDate, order.ShippingCost, order.Handoff, order.CustomerNotes, order.ResponseNotes, order.CustomerId, order.OrderId, lines);
+        var open = orders.Where(order => order.WebStatus is WebOrder.Pending or WebOrder.Offered).ToList();
+        var stock = open.Count == 0
+            ? []
+            : await AvailableAsync(open.SelectMany(ActiveItems).Select(item => item.ProductId).Distinct().ToList(), cancellationToken);
+        var ids = orders.Select(order => order.Id).ToList();
+        var parentIds = orders.Where(order => order.ParentId is not null).Select(order => order.ParentId!.Value).ToList();
+        var related = await db.WebOrders.AsNoTracking()
+            .Where(item => (item.ParentId != null && ids.Contains(item.ParentId.Value)) || parentIds.Contains(item.Id))
+            .Select(item => new { item.Id, item.Folio, item.ParentId })
+            .ToListAsync(cancellationToken);
+        return orders.Select(order =>
+        {
+            var isOpen = order.WebStatus is WebOrder.Pending or WebOrder.Offered;
+            var lines = ActiveItems(order).Select(item => new WebOrderLine(item.ProductId, item.Product.Sku, item.Product.Name, item.Product.SaleUnit, item.Quantity,
+                    ItemKg(item.Product, item.Quantity), item.Product.UnitPrice, decimal.Round(item.Quantity * (item.Product.UnitPrice ?? 0), 2), item.Pieces,
+                    isOpen ? stock.GetValueOrDefault(item.ProductId) : null, order.WebStatus == WebOrder.Offered ? item.AvailableQuantity : null))
+                .ToList();
+            var parent = related.FirstOrDefault(item => item.Id == order.ParentId)?.Folio;
+            var followUp = related.FirstOrDefault(item => item.ParentId == order.Id)?.Folio;
+            var isShort = order.WebStatus == WebOrder.Pending && lines.Any(line => (line.Available ?? 0) < line.Quantity);
+            return new WebOrderDetail(order.Id, order.Folio, order.CreatedAt, order.CustomerName, order.Phone, order.Email, order.DeliveryType, order.DeliveryCity,
+                order.DeliveryAddress, order.RequestedDate, order.TotalKg, lines.Sum(line => line.Total) + (order.ShippingCost ?? 0), order.WebStatus,
+                order.ScheduledDate, order.ShippingCost, order.Handoff, order.CustomerNotes, order.ResponseNotes, order.CustomerId, order.OrderId, lines,
+                order.OfferDate, order.OfferChoice, order.OriginalKg, parent, followUp, isShort);
+        }).ToList();
     }
 
     private static string Digits(string value) => new(value.Where(char.IsDigit).ToArray());

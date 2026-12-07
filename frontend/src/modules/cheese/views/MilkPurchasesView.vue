@@ -78,11 +78,6 @@ const columns = [
   ...(can('cheese.purchases') ? [{ key: 'pricePerLiter' as const, label: 'Precio por litro' }, { key: 'total' as const, label: 'Total' }] : []),
 ]
 
-// Tabla de 15 en 15.
-const PAGE = 15
-const page = ref(1)
-const pages = computed(() => Math.max(1, Math.ceil(purchases.value.length / PAGE)))
-const paged = computed(() => purchases.value.slice((page.value - 1) * PAGE, page.value * PAGE))
 
 async function load(): Promise<void> {
   error.value = ''
@@ -95,7 +90,6 @@ async function load(): Promise<void> {
 }
 
 watch(period, () => {
-  page.value = 1
   void load()
 })
 onMounted(load)
@@ -148,7 +142,7 @@ onMounted(load)
         <UiCard title="Compras" :description="`${periodLabels[period]}: desde el ${formatDate(startIso)}`">
           <p v-if="purchases.length === 0" class="panel-muted">Sin compras de leche en este periodo.</p>
           <template v-else>
-            <UiTable label="Compras de leche" :columns="columns" :rows="paged">
+            <UiTable label="Compras de leche" :columns="columns" :rows="purchases">
               <template #cell-code="{ row }"><RouterLink class="panel-link" :to="{ name: 'cheese-milk-purchase', params: { id: row.id } }">{{ row.code }}</RouterLink></template>
               <template #cell-purchaseDate="{ row }">{{ formatDate(row.purchaseDate) }}</template>
               <template #cell-liters="{ row }">{{ litersFormat.format(row.liters) }} L</template>
@@ -156,11 +150,6 @@ onMounted(load)
               <template #cell-pricePerLiter="{ row }">{{ formatMoney(row.pricePerLiter) }}</template>
               <template #cell-total="{ row }">{{ formatMoney(row.total) }}</template>
             </UiTable>
-            <nav v-if="pages > 1" class="panel-pager" aria-label="Páginas de compras">
-              <UiButton variant="secondary" :disabled="page <= 1" @click="page--">Anterior</UiButton>
-              <span>Página {{ page }} de {{ pages }}</span>
-              <UiButton variant="secondary" :disabled="page >= pages" @click="page++">Siguiente</UiButton>
-            </nav>
           </template>
         </UiCard>
       </template>

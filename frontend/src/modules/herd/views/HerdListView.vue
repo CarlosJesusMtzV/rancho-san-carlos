@@ -35,7 +35,7 @@ const filters = computed<AnimalQuery>(() => {
     status: query.estado === 'inactive' || query.estado === 'all' ? query.estado : 'active',
     search: typeof query.buscar === 'string' && query.buscar.trim() ? query.buscar.trim() : undefined,
     page: Number.isInteger(pageNumber) && pageNumber > 1 ? pageNumber : 1,
-    pageSize: 15,
+    pageSize: 20,
   }
 })
 

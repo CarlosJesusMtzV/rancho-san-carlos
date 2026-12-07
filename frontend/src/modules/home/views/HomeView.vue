@@ -5,7 +5,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { canVisit } from '../../../app/access'
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { session } from '../../../shared/auth/session'
-import { UiAlert, UiBadge, UiBasePage, UiCollapse, UiLoadError } from '../../../shared/components'
+import { UiAlert, UiBadge, UiBasePage, UiCollapse, UiLoadError, UiPager } from '../../../shared/components'
 import { formatDate, formatMoney } from '../../../shared/utils/format'
 import { getDashboard } from '../api/dashboardApi'
 import DashboardChart from '../components/DashboardChart.vue'
@@ -112,6 +112,9 @@ const kpis = computed<Kpi[]>(() => {
 })
 const mainKpis = computed(() => kpis.value.slice(0, 3))
 const extraKpis = computed(() => kpis.value.slice(3))
+
+// Tabla de tiendas de 20 en 20.
+const storePage = ref(1)
 
 // Tiendas: hasta 3 con nombre y las demás juntas.
 function storeSeries(data: DashboardCharts): ChartSeries[] | null {
@@ -329,7 +332,7 @@ const quickLinks = [
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="store in data.stores" :key="store.customerId">
+                    <tr v-for="store in data.stores.slice((storePage - 1) * 20, storePage * 20)" :key="store.customerId">
                       <th scope="row">{{ store.name }}</th>
                       <td>{{ store.deliveries }}</td>
                       <td>{{ store.pieces }}</td>
@@ -339,6 +342,7 @@ const quickLinks = [
                     </tr>
                   </tbody>
                 </table>
+                <UiPager v-model="storePage" :total="data.stores.length" label="Páginas de tiendas" />
               </div>
             </template>
           </DashboardChart>

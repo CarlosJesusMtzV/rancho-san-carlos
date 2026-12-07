@@ -69,8 +69,9 @@ Las vistas de página dentro del layout deben usar `UiBasePage` como contenedor 
 - `UiBadge`: `tone="success|warning|danger|info|purple"`.
 - `UiMetric`: `label`, `value`, `description`.
 - `UiCallout`: `title` y contenido mediante slot.
-- `UiTable`: `label`, `columns: { key, label }[]`, `rows` con `id`, `selected` opcional.
+- `UiTable`: `label`, `columns: { key, label }[]`, `rows` con `id`, `selected` opcional y `pageSize` (20 por omisión; 0 sin paginado). Pagina en el navegador de 20 en 20 con `UiPager` y vuelve a la primera página cuando cambia la cantidad de renglones.
 - Slots `cell-<key>` de `UiTable` reciben `row` y `value`.
+- `UiPager`: `v-model` (página), `total`, `pageSize` (20) y `label`; «Anterior · Página X de Y · desde–hasta de total · Siguiente». Se oculta con una sola página. Todas las tablas de datos van de 20 en 20 (las que pagina el servidor —hato, historial sanitario, bitácora— piden 20 por página).
 - `UiColorPalette`: `tokens: { token, label }[]`, `theme`, `compact`. Lee valores del tema CSS activo.
 - `UiDisclosure`: `title` y contenido desplegable.
 - `UiDivider`: separador semántico.

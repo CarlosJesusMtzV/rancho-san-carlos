@@ -7,7 +7,7 @@ La base guarda cada alta, cambio y baja de cualquier tabla en `audit_log` con un
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| GET | `/api/audit?table=&action=&userId=&recordId=&from=&to=&page=` | Cambios del más reciente al más viejo, de 50 en 50. `action`: `insert`, `update`, `delete` (baja lógica o borrado) o `restore`. `userId=0`: sin usuario (página pública o sistema). `from`/`to`: días del rancho (UTC-6). |
+| GET | `/api/audit?table=&action=&userId=&recordId=&from=&to=&page=` | Cambios del más reciente al más viejo, de 20 en 20. `action`: `insert`, `update`, `delete` (baja lógica o borrado) o `restore`. `userId=0`: sin usuario (página pública o sistema). `from`/`to`: días del rancho (UTC-6). |
 
 `AuditPage`: `total`, `page`, `pageSize`, `items[]` y `tables[]` (nombre y etiqueta en español para el filtro).
 Cada `AuditItem` trae `changedAt`, `table`, `tableLabel`, `recordId`, `action`, `userId`, `userName` y `changes[] {field, before, after}`

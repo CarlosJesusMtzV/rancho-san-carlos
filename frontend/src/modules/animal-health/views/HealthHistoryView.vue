@@ -42,7 +42,7 @@ const filters = computed<HealthEventQuery>(() => {
     from: date(query.desde),
     to: date(query.hasta),
     page: pageNumber > 1 ? pageNumber : 1,
-    pageSize: 50,
+    pageSize: 20,
   }
 })
 

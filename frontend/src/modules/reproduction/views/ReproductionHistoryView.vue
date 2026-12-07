@@ -97,15 +97,9 @@ watch(search, (value) => {
 })
 
 watch(() => route.query, () => {
-  birthsPage.value = 1
   void load()
 })
 
-// Partos de 15 en 15.
-const PAGE = 15
-const birthsPage = ref(1)
-const birthPages = computed(() => Math.max(1, Math.ceil((births.value?.length ?? 0) / PAGE)))
-const pagedBirths = computed(() => (births.value ?? []).slice((birthsPage.value - 1) * PAGE, birthsPage.value * PAGE))
 
 // Gráfica: crías nacidas por periodo y por especie, con su propio filtro (día, semana, mes o año y rango);
 // también sigue los filtros de la lista (madre, especie, raza y fechas).
@@ -218,7 +212,7 @@ onMounted(async () => {
       </UiCollapse>
       <UiCard v-if="births && !error" title="Partos" :description="`${births.length} registrado${births.length === 1 ? '' : 's'}`">
         <p v-if="births.length === 0" class="panel-muted">{{ filtered ? 'Ningún parto coincide con los filtros.' : 'Sin partos registrados.' }}</p>
-        <UiTable v-else label="Partos" :columns="birthColumns" :rows="pagedBirths">
+        <UiTable v-else label="Partos" :columns="birthColumns" :rows="births">
           <template #cell-birthDate="{ row }">{{ formatDate(row.birthDate) }}</template>
           <template #cell-damTag="{ row }">
             <RouterLink class="panel-link" :to="`/panel/hato/${row.damId}`">{{ row.damTag }}</RouterLink><template v-if="row.damName"> - {{ row.damName }}</template>
@@ -240,11 +234,6 @@ onMounted(async () => {
           </template>
           <template #cell-complications="{ row }"><span :class="{ 'panel-muted': !row.complications }">{{ row.complications ?? 'N/A' }}</span></template>
         </UiTable>
-        <nav v-if="birthPages > 1" class="panel-pager" aria-label="Páginas de partos">
-          <UiButton variant="secondary" :disabled="birthsPage <= 1" @click="birthsPage--">Anterior</UiButton>
-          <span>Página {{ birthsPage }} de {{ birthPages }}</span>
-          <UiButton variant="secondary" :disabled="birthsPage >= birthPages" @click="birthsPage++">Siguiente</UiButton>
-        </nav>
       </UiCard>
     </div>
 

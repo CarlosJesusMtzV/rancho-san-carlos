@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+
+import UiPager from './UiPager.vue'
 
 /**
  * Gráfica SVG de barras agrupadas o líneas (con área), una sola escala. Colores por posición fija (--chart-1…4),
@@ -36,6 +38,17 @@ const props = withDefaults(
 )
 
 const id = useId()
+
+// «Ver tabla»: de 20 en 20 periodos; vuelve a la primera página si cambian los periodos.
+const tablePage = ref(1)
+const tableIndexes = computed(() => {
+  const start = (tablePage.value - 1) * 20
+  return Array.from({ length: Math.max(0, Math.min(20, props.labels.length - start)) }, (_, i) => start + i)
+})
+watch(
+  () => props.labels.length,
+  () => (tablePage.value = 1),
+)
 const box = ref<HTMLDivElement | null>(null)
 const width = ref(600)
 const hover = ref<number | null>(null)
@@ -229,14 +242,16 @@ const tooltipLeft = computed(() => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(label, index) in labels" :key="index">
-              <th scope="row">{{ label }}</th>
+            <tr v-for="index in tableIndexes" :key="index">
+              <!-- La tabla va de 20 en 20 periodos. -->
+              <th scope="row">{{ labels[index] }}</th>
               <td v-for="serie in series" :key="serie.key">{{ withUnit(serie.values[index] ?? 0) }}</td>
               <td v-if="series.length > 1">{{ withUnit(combined[index] ?? 0) }}</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <UiPager v-model="tablePage" :total="labels.length" :page-size="20" :label="`Páginas de la tabla de ${title}`" />
     </details>
   </figure>
 </template>

@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
-import { UiBadge, UiBasePage, UiButton, UiCard, UiField, UiLoadError } from '../../../shared/components'
+import { UiBadge, UiBasePage, UiButton, UiCard, UiField, UiLoadError, UiPager } from '../../../shared/components'
 import { listAudit, listUsers } from '../api/accessApi'
 import type { AuditAction, AuditItem, AuditPage, UserItem } from '../types/access'
 
@@ -54,11 +54,6 @@ function search(): void {
 
 function clear(): void {
   Object.assign(filter, { table: '', action: '', userId: '', recordId: '', from: '', to: '', page: 1 })
-  void load()
-}
-
-function go(delta: number): void {
-  filter.page = Math.min(pages.value, Math.max(1, filter.page + delta))
   void load()
 }
 
@@ -130,11 +125,7 @@ const summary = (item: AuditItem) => (item.action === 'update' || item.action ==
             </details>
           </li>
         </ol>
-        <nav v-if="pages > 1" class="panel-pager" aria-label="Páginas de la bitácora">
-          <UiButton variant="secondary" :disabled="filter.page <= 1 || loading" @click="go(-1)">Anterior</UiButton>
-          <span>Página {{ filter.page }} de {{ pages }}</span>
-          <UiButton variant="secondary" :disabled="filter.page >= pages || loading" @click="go(1)">Siguiente</UiButton>
-        </nav>
+        <UiPager v-model="filter.page" :total="page.total" :page-size="page.pageSize" label="Páginas de la bitácora" @update:model-value="load" />
       </template>
     </div>
   </UiBasePage>

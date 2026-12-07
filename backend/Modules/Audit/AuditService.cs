@@ -9,7 +9,7 @@ namespace TecNM.Api.Modules.Audit;
 /// <summary>Lee la bitácora (audit_log) con el nombre de quien hizo cada cambio y los campos en texto.</summary>
 public sealed class AuditService([FromKeyedServices(TecNMDbContext.ReadOnlyKey)] TecNMDbContext db)
 {
-    private const int PageSize = 50;
+    private const int PageSize = 20;
     private static readonly HashSet<string> Noise = ["status", "created_at", "created_by", "updated_at", "updated_by", "deleted_by"];
     private static readonly TimeSpan RanchOffset = TimeSpan.FromHours(-6);
 

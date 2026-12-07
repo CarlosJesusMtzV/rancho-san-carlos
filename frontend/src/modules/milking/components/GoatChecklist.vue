@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
-import { UiField } from '../../../shared/components'
+import { UiField, UiPager } from '../../../shared/components'
 import { formatDate } from '../../../shared/utils/format'
 import type { MilkingGoat } from '../types/milking'
 
@@ -21,6 +21,10 @@ const visible = computed(() =>
     (goat) => !term.value || goat.visualTag.toUpperCase().includes(term.value) || (goat.name ?? '').toUpperCase().includes(term.value),
   ),
 )
+// De 20 en 20; «Marcar todas» marca todas, no solo las de la página.
+const page = ref(1)
+const pageGoats = computed(() => visible.value.slice((page.value - 1) * 20, page.value * 20))
+watch(term, () => (page.value = 1))
 const allSelected = computed(() => available.value.length > 0 && available.value.every((goat) => selected.value.includes(goat.animalId)))
 
 // Cuántas no se pueden ordeñar y por qué, en una sola línea.
@@ -71,7 +75,7 @@ function toggleAll(): void {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="goat in visible" :key="goat.animalId" class="mk-row" :class="{ 'mk-row--on': selected.includes(goat.animalId) }" @click="onRow($event, goat.animalId)">
+          <tr v-for="goat in pageGoats" :key="goat.animalId" class="mk-row" :class="{ 'mk-row--on': selected.includes(goat.animalId) }" @click="onRow($event, goat.animalId)">
             <td class="mk-check">
               <input
                 :id="`mk-${goat.animalId}`"
@@ -92,6 +96,7 @@ function toggleAll(): void {
         </tbody>
       </table>
     </div>
+    <UiPager v-model="page" :total="visible.length" label="Páginas de cabras" />
 
     <p v-if="blockedSummary" class="panel-muted mk-note">{{ blockedSummary }}</p>
   </div>

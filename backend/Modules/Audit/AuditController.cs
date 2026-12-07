@@ -10,7 +10,7 @@ namespace TecNM.Api.Modules.Audit;
 public sealed class AuditController(AuditService audit) : ControllerBase
 {
     /// <summary>
-    /// Cambios del más reciente al más viejo, de 50 en 50. Filtros opcionales: tabla, acción (insert, update, delete o restore),
+    /// Cambios del más reciente al más viejo, de 20 en 20. Filtros opcionales: tabla, acción (insert, update, delete o restore),
     /// usuario, registro y rango de fechas (from/to, AAAA-MM-DD, hora del rancho).
     /// </summary>
     [HttpGet]

@@ -48,7 +48,7 @@ El archivo incluido solo contiene comentarios; permite arrancar sin tablas de ap
 
 ## Persistencia y cambios de esquema
 
-El volumen lógico `postgres_data` se llama `${COMPOSE_PROJECT_NAME}_postgres_data`; por defecto, `tecnm-template_postgres_data`.
+El volumen lógico `pgdata` (PostgreSQL 19) se llama `${COMPOSE_PROJECT_NAME}_pgdata`; por defecto, `tecnm-template_pgdata`. La réplica usa `${COMPOSE_PROJECT_NAME}_pgdata_replica`. Si existe el volumen anterior `…_postgres_data` (PostgreSQL 15) y no el nuevo, `setup-dev.sh` se detiene y pide `scripts/actualizar-a-postgres19.sh`.
 
 - Primer inicio con volumen nuevo: se ejecuta `database.sql`.
 - Reinicio, reconstrucción o repetición del setup con volumen inicializado: no vuelve a ejecutar SQL y conserva datos.

@@ -2,9 +2,10 @@
 
 ## Alcance
 
-Contrato del esquema PostgreSQL definido en [`database.sql`](../database.sql). Parte del diseño original `BDPRY.sql` (50 tablas, sintaxis de SQL Server exportada de un diagrama) y lo corrige para PostgreSQL 15 y las convenciones del template.
+Contrato del esquema PostgreSQL definido en [`database.sql`](../database.sql). Parte del diseño original `BDPRY.sql` (50 tablas, sintaxis de SQL Server exportada de un diagrama) y lo corrige para PostgreSQL (hoy 19) y las convenciones del template.
 
-- 51 tablas, 9 vistas y 13 triggers de reglas sanitarias, de quesería, de matanza y de ventas, todo en `snake_case` e inglés.
+- 52 tablas (51 del negocio y `audit_log`), 9 vistas y 64 triggers: 13 de reglas sanitarias, de quesería, de matanza y de ventas, y uno de bitácora por tabla (`tg_<tabla>_audit`), todo en `snake_case` e inglés.
+- **Bitácora (`audit_log`, migración 18):** la función `fn_audit_log` guarda en cada alta, cambio y baja (también la baja lógica con `deleted_at`) la tabla, el id del registro, la acción (`insert`, `update`, `delete`, `restore`), quién (`SET app.user_id` o, si no, `created_by`/`updated_by`/`deleted_by`; al entrar, la propia cuenta), cuándo (`clock_timestamp()`) y los datos en JSON (en un cambio, solo las columnas que cambiaron). Nunca guarda `password_hash`. Es la única tabla sin columnas de auditoría propias y `user_id` es una llave lógica (sin FK) para que la bitácora nunca impida un cambio. Los catálogos iniciales se insertan antes de crear los triggers.
 - Solo ganado bovino y caprino; reglas de dominio en [`domain.spec.md`](domain.spec.md).
 - Se ejecuta al inicializar un volumen nuevo. No migra bases existentes.
 
@@ -153,6 +154,7 @@ Solo catálogos: 2 especies, 3 tipos de insumo (Medicamento, Vacuna, Desparasita
 | 15 | `2026-12-01-15-pedido-canasta-piezas.sql` | `web_order_items.pieces`: la canasta se pide desde la página por piezas o por kilos. No borra datos |
 | 16 | `2026-12-01-16-corral-engorda.sql` | Situación «Corral de engorda» (`BOV-ENGORDA`) para los becerros que se van a vender. No borra datos |
 | 17 | `2026-12-06-17-pedido-propuesta-faltante.sql` | Pedidos de la página cuando no alcanza: estado `offered`, `web_orders.offer_date`, `offer_choice`, `original_kg` y `parent_id`; `web_order_items.available_quantity`. No borra datos |
+| 18 | `2026-12-06-18-bitacora-auditoria.sql` | Tabla `audit_log`, función `fn_audit_log` y un trigger de bitácora por tabla. No borra datos; la bitácora empieza al aplicarla |
 
 Comprobado para cada script: aplicarlo sobre una base creada con el esquema anterior deja el mismo esquema que el `database.sql` correspondiente (comparación con `pg_dump -s`).
 
@@ -167,10 +169,10 @@ Mapeadas: `species`, `breeds`, `animal_lots`, `animals`, `weight_records` y la v
 
 ## Aceptación
 
-Verificado en PostgreSQL 16 local el 2026-11-10 (la imagen del proyecto usa PostgreSQL 15; falta repetirlo con Docker):
+Verificado en PostgreSQL 16 local el 2026-11-10 y en Docker con PostgreSQL 19 el 2026-12-06 (paso desde 15, réplica, respaldos y restauración):
 
 1. El script completo corre en una transacción sin errores.
-2. 51 tablas, 9 vistas, 13 triggers, 0 identificadores con mayúsculas.
+2. 52 tablas, 9 vistas, 64 triggers, 0 identificadores con mayúsculas.
 3. Ordeña de cabra aceptada; ordeña de bovino, de macho o de cabra con retiro rechazada; aceptada al terminar el retiro.
 4. Matanza de bovino, de cabrito con retiro o con canal mayor que el peso vivo rechazada; aceptada tras el retiro.
 5. Raza o lote de otra especie y tercera especie rechazados.

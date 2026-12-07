@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { UiToggle } from '../../../shared/components'
@@ -12,6 +12,7 @@ import TraceLookup from '../components/TraceLookup.vue'
 import { lookupOrder } from '../api/publicOrders'
 import { useOrder } from '../composables/useOrder'
 import { loadSavedOrders } from '../composables/savedOrders'
+import { liveOrderStatus, watchOrderLive } from '../composables/orderLive'
 import { craftFeatures, pillars } from '../data/brand'
 import { products } from '../data/catalog'
 import type { Presentation, Product, PublicOrderStatus } from '../types/catalog'
@@ -33,7 +34,10 @@ const year = new Date().getFullYear()
 const orderDialog = ref<InstanceType<typeof OrderDialog> | null>(null)
 const notice = ref<PublicOrderStatus | null>(null)
 onMounted(async () => {
-  const last = loadSavedOrders()[0]
+  const saved = loadSavedOrders()
+  // En vivo: la respuesta del rancho llega sin recargar la página.
+  for (const item of saved) void watchOrderLive(item.folio, item.phone)
+  const last = saved[0]
   if (!last) return
   try {
     const status = await lookupOrder(last.folio, last.phone)
@@ -41,6 +45,9 @@ onMounted(async () => {
   } catch {
     // Sin conexión o pedido ya no disponible: no se avisa nada.
   }
+})
+watch(liveOrderStatus, (status) => {
+  if (status && status.status !== 'cancelled') notice.value = status
 })
 </script>
 

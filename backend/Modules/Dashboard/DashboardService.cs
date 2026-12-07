@@ -10,7 +10,7 @@ using TecNM.Api.Modules.Sales;
 namespace TecNM.Api.Modules.Dashboard;
 
 /// <summary>Tablero del dueño y gráficas por periodo. Solo lee; cada sección respeta el permiso de su módulo.</summary>
-public sealed class DashboardService(TecNMDbContext db, ICurrentUser user, SalesService sales)
+public sealed class DashboardService([FromKeyedServices(TecNMDbContext.ReadOnlyKey)] TecNMDbContext db, ICurrentUser user, SalesService sales)
 {
     private const short Cattle = 1;
     private const short Goats = 2;

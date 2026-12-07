@@ -6,6 +6,7 @@ import { UiAlert, UiButton, UiDialog, UiField, UiRadio } from '../../../shared/c
 import { chooseOrder, getOrderRules, lookupOrder, sendOrder } from '../api/publicOrders'
 import { formatPrice, lineKg, lineTotal } from '../composables/useOrder'
 import { forgetOrder, loadSavedOrders, saveOrder } from '../composables/savedOrders'
+import { liveOrderStatus, watchOrderLive } from '../composables/orderLive'
 import type { OrderChoice, OrderLine, PublicOrderStatus } from '../types/catalog'
 import OrderStatusCard from './OrderStatusCard.vue'
 
@@ -138,6 +139,7 @@ async function submit(): Promise<void> {
       website: form.website,
     })
     saveOrder({ folio: sent.value.folio, phone: form.phone.trim() })
+    void watchOrderLive(sent.value.folio, form.phone.trim())
     lookup.folio = sent.value.folio
     lookup.phone = form.phone
     lookup.result = null
@@ -161,6 +163,7 @@ async function findOrder(): Promise<void> {
   try {
     lookup.result = await lookupOrder(lookup.folio, lookup.phone)
     saveOrder({ folio: lookup.result.folio, phone: lookup.phone.trim() })
+    void watchOrderLive(lookup.result.folio, lookup.phone.trim())
   } catch (cause) {
     lookup.error = getApiErrorMessage(cause)
   } finally {
@@ -177,7 +180,11 @@ async function choose(order: PublicOrderStatus, choice: OrderChoice): Promise<vo
   try {
     const updated = await chooseOrder(order.folio, phone, choice)
     if (lookup.result?.folio === updated.folio) lookup.result = updated
-    if (updated.followUpFolio) saveOrder({ folio: updated.followUpFolio, phone: phone.trim() })
+    if (sent.value?.folio === updated.folio) sent.value = updated
+    if (updated.followUpFolio) {
+      saveOrder({ folio: updated.followUpFolio, phone: phone.trim() })
+      void watchOrderLive(updated.followUpFolio, phone.trim())
+    }
     saveOrder({ folio: updated.folio, phone: phone.trim() })
     await loadMine()
   } catch (cause) {
@@ -187,6 +194,14 @@ async function choose(order: PublicOrderStatus, choice: OrderChoice): Promise<vo
     choosing.folio = ''
   }
 }
+
+// Respuesta del rancho en vivo: se reemplaza donde se esté mostrando ese pedido.
+watch(liveOrderStatus, (status) => {
+  if (!status) return
+  mine.value = mine.value.map((item) => (item.folio === status.folio ? status : item))
+  if (lookup.result?.folio === status.folio) lookup.result = status
+  if (sent.value?.folio === status.folio) sent.value = status
+})
 
 function forget(folio: string): void {
   forgetOrder(folio)
@@ -303,7 +318,14 @@ defineExpose({
     <!-- 3. Enviado -->
     <template v-else-if="step === 'sent' && sent">
       <p class="lp-order-folio"><span>Tu folio</span><strong>{{ sent.folio }}</strong></p>
-      <UiAlert tone="success" title="Lo recibimos">{{ sent.message }}</UiAlert>
+      <UiAlert v-if="sent.status === 'pending'" tone="success" title="Lo recibimos">{{ sent.message }}</UiAlert>
+      <OrderStatusCard
+        v-else
+        :order="sent"
+        :busy="choosing.folio === sent.folio"
+        :error="choosing.errorFolio === sent.folio ? choosing.error : ''"
+        @choose="choose(sent, $event)"
+      />
       <p class="lp-order-hint">
         Te contestamos por teléfono o WhatsApp. Este navegador recuerda tu pedido: al volver a la página verás si ya lo confirmamos.
         Desde otro teléfono, consúltalo con el folio y tu número.

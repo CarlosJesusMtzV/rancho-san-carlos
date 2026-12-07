@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard, UiChip, UiDialog, UiField, UiLoadError, UiMetric, UiRadio, UiToast } from '../../../shared/components'
+import { lastWebOrderEvent } from '../../../shared/realtime/panelWebOrders'
 import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
 import { cancelWebOrder, chooseWebOrder, completeWebOrder, confirmWebOrder, listWebOrders, offerWebOrder, rejectWebOrder } from '../api/webOrdersApi'
 import { formatQuantity, paymentOptions } from '../data/labels'
@@ -54,6 +55,14 @@ async function load(): Promise<void> {
   }
 }
 onMounted(load)
+
+// En vivo: un pedido nuevo o un cambio (también cuando el cliente elige en la página) recarga la bandeja.
+const live = ref('')
+watch(lastWebOrderEvent, async (event) => {
+  if (!event) return
+  await load()
+  live.value = event.kind === 'created' ? `Llegó el pedido ${event.folio} de ${event.customerName}.` : `El pedido ${event.folio} cambió.`
+})
 
 // ------------------------------------------------------------- Ventana de acción
 type Action = 'confirm' | 'offer' | 'choose' | 'complete' | 'reject' | 'cancel'
@@ -234,6 +243,7 @@ const maxDate = computed(() => {
         <UiCard metric><UiMetric label="Para hoy" :value="counts.dueToday" description="Confirmados con fecha de hoy o antes" /></UiCard>
       </div>
 
+      <p v-if="live" class="panel-muted" role="status" aria-live="polite">{{ live }} La lista se actualizó sola.</p>
       <div class="panel-chips" role="group" aria-label="Estado">
         <UiChip :pressed="filter === 'open'" @click="filter = 'open'">Por atender</UiChip>
         <UiChip :pressed="filter === 'pending'" @click="filter = 'pending'">Por confirmar</UiChip>

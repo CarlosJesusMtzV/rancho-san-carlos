@@ -7,6 +7,9 @@ namespace TecNM.Api.Data;
 
 public sealed partial class TecNMDbContext(DbContextOptions<TecNMDbContext> options, ICurrentUser currentUser) : DbContext(options)
 {
+    /// <summary>Llave del contexto de solo lectura (réplica) para reportes.</summary>
+    public const string ReadOnlyKey = "read-only";
+
     public DbSet<Species> Species => Set<Species>();
     public DbSet<Breed> Breeds => Set<Breed>();
     public DbSet<AnimalLot> AnimalLots => Set<AnimalLot>();
@@ -17,6 +20,7 @@ public sealed partial class TecNMDbContext(DbContextOptions<TecNMDbContext> opti
     public DbSet<SupplyMovement> SupplyMovements => Set<SupplyMovement>();
     public DbSet<WebOrder> WebOrders => Set<WebOrder>();
     public DbSet<WebOrderItem> WebOrderItems => Set<WebOrderItem>();
+    public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
     public DbSet<SupplyStock> SupplyStock => Set<SupplyStock>();
     public DbSet<SupplyType> SupplyTypes => Set<SupplyType>();
     public DbSet<Supply> Supplies => Set<Supply>();

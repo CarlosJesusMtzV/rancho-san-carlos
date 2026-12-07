@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
@@ -7,6 +7,7 @@ import { can } from '../../../shared/auth/session'
 import { UiAlert, UiBadge, UiBasePage, UiCard, UiChip, UiLoadError, UiMetric, UiTable, UiToast } from '../../../shared/components'
 import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
 import { getSummary, listOrders } from '../api/salesApi'
+import { lastWebOrderEvent } from '../../../shared/realtime/panelWebOrders'
 import { getWebOrdersSummary } from '../api/webOrdersApi'
 import type { WebOrdersSummary } from '../types/webOrders'
 import { deliveryLabels, statusLabels, statusTone } from '../data/labels'
@@ -46,6 +47,16 @@ async function load(): Promise<void> {
     error.value = getApiErrorMessage(cause)
   }
 }
+
+// Pedido nuevo o cambio en la página: se actualiza el aviso de pedidos por confirmar.
+watch(lastWebOrderEvent, async () => {
+  if (!can('sales.cheese')) return
+  try {
+    webSummary.value = await getWebOrdersSummary()
+  } catch {
+    // Se queda el resumen anterior.
+  }
+})
 
 onMounted(async () => {
   await load()

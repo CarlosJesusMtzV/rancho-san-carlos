@@ -1,17 +1,41 @@
 name: ${COMPOSE_PROJECT_NAME:-tecnm-template}
 services:
   db:
-    image: postgres:15
+    image: postgres:19
     container_name: ${COMPOSE_PROJECT_NAME:-tecnm-template}-postgres
+    # Base principal. wal_level=replica y los envíos de WAL alimentan la réplica; summarize_wal permite
+    # respaldos incrementales con pg_basebackup --incremental (scripts/respaldo.sh). max_slot_wal_keep_size
+    # evita que el disco se llene si la réplica se queda apagada mucho tiempo.
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+      - -c
+      - summarize_wal=on
+      - -c
+      - max_slot_wal_keep_size=2GB
     environment:
       POSTGRES_DB: tecnm_template
       POSTGRES_USER: tecnm_app
       POSTGRES_PASSWORD: ${TECNM_DB_PASSWORD:?Ejecuta scripts/setup-dev.sh primero}
+      TECNM_REPLICA_PASSWORD: ${TECNM_REPLICA_PASSWORD:-}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # PostgreSQL 18+ guarda los datos en /var/lib/postgresql/<versión>/docker.
+      - pgdata:/var/lib/postgresql
+      - ${TECNM_BACKUP_DIR:-./respaldos}:/backups
       - type: bind
         source: ./database.sql
         target: /docker-entrypoint-initdb.d/01-schema.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./docker/postgres/02-replicacion.sh
+        target: /docker-entrypoint-initdb.d/02-replicacion.sh
         read_only: true
         bind:
           create_host_path: false
@@ -21,6 +45,33 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+    restart: unless-stopped
+
+  # Réplica de solo lectura (hot standby) para el tablero y las gráficas: los reportes no cargan a la principal.
+  db-replica:
+    image: postgres:19
+    container_name: ${COMPOSE_PROJECT_NAME:-tecnm-template}-postgres-replica
+    entrypoint: ["/usr/local/bin/replica.sh"]
+    environment:
+      TECNM_REPLICA_PASSWORD: ${TECNM_REPLICA_PASSWORD:?Ejecuta scripts/setup-dev.sh primero}
+    volumes:
+      - pgdata_replica:/var/lib/postgresql
+      - type: bind
+        source: ./docker/postgres/replica.sh
+        target: /usr/local/bin/replica.sh
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [data]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tecnm_app -d tecnm_template"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 10s
     restart: unless-stopped
 
   backend:
@@ -33,6 +84,8 @@ services:
       ASPNETCORE_Kestrel__Certificates__Default__Path: /https/localhost.crt
       ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /https/localhost.key
       ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=tecnm_template;Username=tecnm_app;Password=${TECNM_DB_PASSWORD:?Ejecuta scripts/setup-dev.sh primero}
+      # Lecturas del tablero: la réplica primero; si no responde, la principal.
+      ConnectionStrings__ReadOnlyConnection: Host=db-replica,db;Port=5432;Database=tecnm_template;Username=tecnm_app;Password=${TECNM_DB_PASSWORD:?Ejecuta scripts/setup-dev.sh primero};Target Session Attributes=prefer-standby;Timeout=5
       # TECNM_PUBLIC_ORIGIN: el dominio público cuando se sirve por un túnel (p. ej. https://ranchosancarlosm.dpdns.org).
       Cors__AllowedOrigins: https://localhost:${TECNM_FRONTEND_PORT:-5173},https://127.0.0.1:${TECNM_FRONTEND_PORT:-5173},${TECNM_PUBLIC_ORIGIN:-https://localhost}
       # Primer dueño del panel: solo se usa si aún no hay cuentas.
@@ -82,5 +135,8 @@ networks:
     name: ${COMPOSE_PROJECT_NAME:-tecnm-template}-data
     internal: true
 volumes:
-  postgres_data:
+  # pgdata: PostgreSQL 19. El volumen anterior (postgres_data, PostgreSQL 15) no se usa ni se borra:
+  # scripts/actualizar-a-postgres19.sh copia sus datos aquí.
+  pgdata:
+  pgdata_replica:
   dataprotection_keys:

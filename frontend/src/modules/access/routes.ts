@@ -11,4 +11,5 @@ export const loginRoute: RouteRecordRaw = {
 export const accessPanelRoutes: RouteRecordRaw[] = [
   { path: 'cuenta', name: 'account', component: () => import('./views/AccountView.vue'), meta: { title: 'Mi cuenta' } },
   { path: 'usuarios', name: 'users', component: () => import('./views/UsersView.vue'), meta: { title: 'Usuarios' } },
+  { path: 'usuarios/bitacora', name: 'audit', component: () => import('./views/AuditView.vue'), meta: { title: 'Bitácora de cambios' } },
 ]

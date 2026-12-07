@@ -88,3 +88,7 @@ respaldos/
 # Datos reales del negocio (no se suben)
 # ==========================================
 datos-privados/
+
+# Resultados de las pruebas (capturas de pantalla y reportes de estrés)
+tests/capturas/
+tests/estres/resultados/

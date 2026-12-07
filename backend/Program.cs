@@ -11,6 +11,7 @@ using TecNM.Api.Modules.AnimalHealth;
 using TecNM.Api.Modules.Cheese;
 using TecNM.Api.Modules.Herd;
 using TecNM.Api.Modules.Milking;
+using TecNM.Api.Modules.Realtime;
 using TecNM.Api.Modules.Reproduction;
 using TecNM.Api.Modules.Sales;
 using TecNM.Api.Modules.Slaughter;
@@ -123,7 +124,35 @@ builder.Services.AddScoped<SlaughterService>();
 builder.Services.AddScoped<SalesService>();
 builder.Services.AddScoped<TecNM.Api.Modules.WebOrders.WebOrdersService>();
 builder.Services.AddScoped<TecNM.Api.Modules.Dashboard.DashboardService>();
+builder.Services.AddScoped<TecNM.Api.Modules.Audit.AuditService>();
 builder.Services.AddDbContext<TecNMDbContext>(options => options.UseNpgsql(connectionString));
+
+// Lecturas de reportes (tablero, gráficas y bitácora): la réplica de solo lectura si está configurada.
+// La cadena de compose pone primero la réplica y luego la principal (Target Session Attributes=prefer-standby).
+var readOnlyOptions = new DbContextOptionsBuilder<TecNMDbContext>()
+    .UseNpgsql(configuration.GetConnectionString("ReadOnlyConnection") is { Length: > 0 } readOnly ? readOnly : connectionString)
+    .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
+    .Options;
+builder.Services.AddKeyedScoped(TecNMDbContext.ReadOnlyKey, (services, _) =>
+    new TecNMDbContext(readOnlyOptions, services.GetRequiredService<ICurrentUser>()));
+
+// Avisos en tiempo real de los pedidos de la página.
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<WebOrderNotifier>();
+
+// Documentación OpenAPI de la API: /api/openapi/v1.json y la página /api/docs.
+builder.Services.AddOpenApi("v1", options => options.AddDocumentTransformer((document, _, _) =>
+{
+    document.Info = new Microsoft.OpenApi.OpenApiInfo
+    {
+        Title = "API Rancho San Carlos y La Cremería San Carlos",
+        Version = "v1",
+        Description = "Hato, sanidad, reproducción, ordeña, quesería, matanza, ventas y pedidos de la página. "
+            + "La sesión es una cookie (rsc_session) que se obtiene con POST /api/auth/login; las rutas /api/public/* no la piden. "
+            + "Errores en formato ProblemDetails con mensaje en español (422: regla del negocio).",
+    };
+    return Task.CompletedTask;
+}));
 // Pedidos desde la página (sin sesión): pocas peticiones por cliente para frenar abusos.
 builder.Services.AddRateLimiter(options =>
 {
@@ -165,6 +194,18 @@ app.Use(async (context, next) =>
     await next();
 });
 
+// Página de la documentación (Swagger UI): archivos estáticos, antes de pedir sesión.
+var openApi = configuration.GetValue("OpenApi:Enabled", true);
+if (openApi)
+{
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/api/openapi/v1.json", "API Rancho San Carlos v1");
+        options.RoutePrefix = "api/docs";
+        options.DocumentTitle = "API Rancho San Carlos";
+    });
+}
+
 app.UseAuthentication();
 
 // Con contraseña temporal solo se puede usar /api/auth hasta cambiarla.
@@ -182,6 +223,11 @@ app.Use(async (context, next) =>
 app.UseAuthorization();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapControllers();
+app.MapHub<WebOrdersHub>(WebOrdersHub.Path);
+if (openApi)
+{
+    app.MapOpenApi("/api/openapi/{documentName}.json").AllowAnonymous();
+}
 
 await BootstrapOwnerAsync(app);
 

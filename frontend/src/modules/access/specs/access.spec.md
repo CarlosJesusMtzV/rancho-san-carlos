@@ -9,6 +9,7 @@ Inicio de sesión, cuenta propia y administración de usuarios. Consume la API d
 | `/entrar` | `LoginView` | Usuario y contraseña; fuera del panel |
 | `/panel/cuenta` | `AccountView` | Ver mis roles y cambiar mi contraseña |
 | `/panel/usuarios` | `UsersView` | Alta, edición, baja y restablecimiento de contraseña (solo `users.manage`) |
+| `/panel/usuarios/bitacora` | `AuditView` | Bitácora de cambios: quién, cuándo y qué cambió (solo `users.manage`) |
 
 ## Flujos
 

@@ -4,6 +4,7 @@ using TecNM.Api.Core;
 using TecNM.Api.Core.Entities;
 using TecNM.Api.Core.Errors;
 using TecNM.Api.Data;
+using TecNM.Api.Modules.Realtime;
 using TecNM.Api.Modules.Sales;
 
 namespace TecNM.Api.Modules.WebOrders;
@@ -14,7 +15,7 @@ namespace TecNM.Api.Modules.WebOrders;
 /// elige: lo que hay y el resto otro día, todo otro día o solo lo que hay. Envío solo a Monclova o Frontera,
 /// con más de 6 kg y costo cotizado aparte. Al confirmar se aparta el queso si lo hay; al concluir queda la venta.
 /// </summary>
-public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sales)
+public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sales, WebOrderNotifier notifier)
 {
     public const int MaxDaysAhead = 30;
     private const int MaxScheduleDays = 60;
@@ -129,7 +130,9 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         };
         db.WebOrders.Add(order);
         await db.SaveChangesAsync(cancellationToken);
-        return await ToPublicAsync(await LoadAsync(order.Id, cancellationToken, tracking: false), cancellationToken);
+        var created = await ToPublicAsync(await LoadAsync(order.Id, cancellationToken, tracking: false), cancellationToken);
+        await notifier.CreatedAsync(EventFor(order), created);
+        return created;
     }
 
     public async Task<PublicOrderStatus> GetPublicAsync(string folio, string? phone, CancellationToken cancellationToken) =>
@@ -220,6 +223,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
             await transaction.CommitAsync(cancellationToken);
         }
 
+        await NotifyAsync(order, cancellationToken);
         return await DetailAsync(order, cancellationToken);
     }
 
@@ -254,6 +258,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         order.OfferDate = offerDate;
         order.WebStatus = WebOrder.Offered;
         await db.SaveChangesAsync(cancellationToken);
+        await NotifyAsync(order, cancellationToken);
         return await DetailAsync(order, cancellationToken);
     }
 
@@ -273,10 +278,24 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
     private async Task ApplyChoiceAsync(WebOrder order, string? choice, CancellationToken cancellationToken)
     {
         // Todo o nada: el cliente, el encargo y el complemento se guardan juntos.
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await ApplyChoiceCoreAsync(order, choice, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await ApplyChoiceCoreAsync(order, choice, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        await NotifyAsync(order, cancellationToken);
+        if (await db.WebOrders.Include(item => item.Items).ThenInclude(item => item.Product).FirstOrDefaultAsync(item => item.ParentId == order.Id, cancellationToken) is { } complement)
+        {
+            await NotifyAsync(complement, cancellationToken);
+        }
     }
+
+    private static WebOrderEvent EventFor(WebOrder order) => new(order.Id, order.Folio, order.WebStatus, order.CustomerName, order.TotalKg);
+
+    /// <summary>Avisa al panel y al cliente que el pedido cambió.</summary>
+    private async Task NotifyAsync(WebOrder order, CancellationToken cancellationToken) =>
+        await notifier.ChangedAsync(EventFor(order), await ToPublicAsync(order, cancellationToken));
 
     private async Task ApplyChoiceCoreAsync(WebOrder order, string? choice, CancellationToken cancellationToken)
     {
@@ -453,6 +472,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         order.Handoff = handoff;
         order.WebStatus = WebOrder.Completed;
         await db.SaveChangesAsync(cancellationToken);
+        await NotifyAsync(order, cancellationToken);
         return await DetailAsync(order, cancellationToken);
     }
 
@@ -472,6 +492,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
 
         order.WebStatus = WebOrder.Rejected;
         await db.SaveChangesAsync(cancellationToken);
+        await NotifyAsync(order, cancellationToken);
         return await DetailAsync(order, cancellationToken);
     }
 
@@ -491,6 +512,7 @@ public sealed partial class WebOrdersService(TecNMDbContext db, SalesService sal
         order.ResponseNotes = TextInput.Clean(request.ResponseNotes) ?? order.ResponseNotes;
         order.WebStatus = WebOrder.Cancelled;
         await db.SaveChangesAsync(cancellationToken);
+        await NotifyAsync(order, cancellationToken);
         return await DetailAsync(order, cancellationToken);
     }
 

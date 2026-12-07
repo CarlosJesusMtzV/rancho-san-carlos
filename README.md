@@ -68,11 +68,11 @@ El script guarda puertos y contraseña PostgreSQL en `.env`. `--project-name tec
 
 ## Base de datos de cada microservicio
 
-El setup carga PostgreSQL desde **[`database.sql`](database.sql) en la raíz**, mediante el inicializador de la imagen PostgreSQL. En este proyecto el archivo crea las 47 tablas, 7 vistas, 10 triggers (sanitarios, de quesería, de matanza y de ventas) y catálogos iniciales del rancho ([spec](specs/database.spec.md)).
+El setup carga PostgreSQL desde **[`database.sql`](database.sql) en la raíz**, mediante el inicializador de la imagen PostgreSQL. En este proyecto el archivo crea 52 tablas (51 del negocio y la bitácora `audit_log`), 9 vistas, 64 triggers (13 de reglas del negocio y uno de bitácora por tabla) y catálogos iniciales del rancho ([spec](specs/database.spec.md)). Usa PostgreSQL 19 con una réplica de solo lectura para los reportes.
 
 El backend incluye un DbContext todavía sin entidades; se mapean conforme se construye cada módulo.
 
-El SQL se ejecuta únicamente al inicializar un volumen nuevo. Editarlo y repetir el setup no modifica una base existente: esos cambios requieren la estrategia de migraciones elegida por el proyecto. El volumen `postgres_data` conserva los datos entre reinicios.
+El SQL se ejecuta únicamente al inicializar un volumen nuevo. Editarlo y repetir el setup no modifica una base existente: esos cambios requieren la estrategia de migraciones elegida por el proyecto. El volumen `pgdata` conserva los datos entre reinicios. Respaldos (lógicos, completos e incrementales) y restauración: [docs/respaldos.md](docs/respaldos.md). Documentación de la API (OpenAPI/Swagger): `/api/docs`. Pruebas: [tests/README.md](tests/README.md).
 
 Consultar [documentación del setup](docs/setup.md) para opciones, inicialización, errores SQL y persistencia.
 

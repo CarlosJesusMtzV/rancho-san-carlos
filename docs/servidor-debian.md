@@ -205,6 +205,7 @@ todo el dominio: la página pública y los pedidos deben quedar abiertos a los c
 
 ```bash
 cd ~/rancho-san-carlos
+tmux new -A -s rancho
 git pull
 ./scripts/setup-dev.sh --project-name tecnm-rancho      # reconstruye y reinicia; los datos se conservan
 ```
@@ -218,29 +219,42 @@ docker compose exec -T db psql -U tecnm_app -d tecnm_template -v ON_ERROR_STOP=1
 
 Las sesiones del panel no se cierran al actualizar: sus llaves viven en el volumen `dataprotection_keys`.
 
-## 8. Respaldos diarios
+### 7.1 Paso único a PostgreSQL 19 (diciembre de 2026)
+
+La versión con PostgreSQL 19, réplica y bitácora guarda los datos en un volumen nuevo (`pgdata`). Si `setup-dev.sh`
+dice «Este equipo tiene la base en PostgreSQL 15», corre una sola vez:
 
 ```bash
-mkdir -p ~/respaldos
-crontab -e
+cd ~/rancho-san-carlos
+git pull
+./scripts/actualizar-a-postgres19.sh --project-name tecnm-rancho
 ```
 
-Agrega (respaldo diario a las 3:15 y borra los de más de 14 días):
+El script detiene el sistema, saca un respaldo de la base 15 (`respaldos/antes-postgres19-*.dump`), crea la base 19 con
+su usuario de réplica, restaura, aplica las migraciones que falten (17 y 18), compara el número de filas de cada tabla y
+arranca todo. Tarda unos minutos (reconstruye las imágenes). El volumen viejo `tecnm-rancho_postgres_data` no se borra;
+cuando confirmes que todo está bien (unos días), bórralo con `docker volume rm tecnm-rancho_postgres_data`.
+
+Para volver atrás si algo sale mal: `git checkout <versión anterior>` y `./scripts/setup-dev.sh --project-name tecnm-rancho`
+(el compose anterior usa el volumen viejo, que quedó como estaba antes del paso).
+
+## 8. Respaldos y réplica
+
+Respaldos lógicos, completos e incrementales, restauración y simulacros: [respaldos.md](respaldos.md).
+Cambia la línea vieja del crontab (`pg_dump … | gzip`) por:
 
 ```
-15 3 * * * docker exec tecnm-rancho-postgres pg_dump -U tecnm_app -d tecnm_template | gzip > $HOME/respaldos/rancho-$(date +\%F).sql.gz && find $HOME/respaldos -name 'rancho-*.sql.gz' -mtime +14 -delete
+15 3 * * * cd $HOME/rancho-san-carlos && ./scripts/respaldo.sh diario >> $HOME/respaldo-rancho.log 2>&1
 ```
 
-Copia uno a la laptop de vez en cuando (el servidor puede fallar):
+Los respaldos `rancho-*.sql.gz` que ya tienes en `~/respaldos` siguen sirviendo (son SQL plano):
+`gunzip -c archivo.sql.gz | docker compose exec -T db psql -U tecnm_app -d tecnm_template`.
 
-```powershell
-scp servidor-casa:~/respaldos/rancho-2026-12-02.sql.gz .
-```
-
-Restaurar en una base vacía:
+La réplica (`tecnm-rancho-postgres-replica`) recibe los cambios al momento y atiende el tablero y las gráficas; si se
+apaga, el backend lee de la principal. Para revisarla:
 
 ```bash
-gunzip -c ~/respaldos/rancho-AAAA-MM-DD.sql.gz | docker compose exec -T db psql -U tecnm_app -d tecnm_template
+docker compose exec db psql -U tecnm_app -d tecnm_template -c "SELECT application_name, state FROM pg_stat_replication"
 ```
 
 ## 9. Problemas comunes
@@ -254,3 +268,5 @@ gunzip -c ~/respaldos/rancho-AAAA-MM-DD.sql.gz | docker compose exec -T db psql 
 | `permission denied` con `docker` | Falta `usermod -aG docker carlos` o volver a entrar por SSH. |
 | Puertos ocupados al levantar | El script lo avisa antes de construir; elige otros con `--frontend-port` y `--backend-port` y ajusta la URL de la ruta del túnel. |
 | Estado del túnel | `sudo systemctl status cloudflared` y `sudo journalctl -u cloudflared -n 50`. |
+| `setup-dev.sh` dice «Este equipo tiene la base en PostgreSQL 15» | Falta el paso único de la sección 7.1. |
+| Los avisos en vivo no llegan | Recarga la página; revisa que la ruta del túnel sea `https://localhost:5173` (Cloudflare deja pasar WebSocket). |

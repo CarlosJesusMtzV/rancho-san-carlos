@@ -53,7 +53,7 @@ Fuera de alcance: puestos, nómina y asistencia; cuentas de clientes; recuperaci
 | `sales.customers` | Alta y edición de clientes | ✔ | | | ✔ | | ✔ |
 | `sales.cancel` | Cancelar una venta ya entregada | ✔ | | | ✔ | | |
 | `payments.view` | Ver y capturar pagos y costos; facturas; resumen de ventas | ✔ | | | ✔ | | |
-| `users.manage` | Usuarios y roles | | | | | | |
+| `users.manage` | Usuarios y roles, y la bitácora de cambios | | | | | | |
 
 Reglas derivadas:
 
@@ -92,6 +92,7 @@ Errores con el formato común de [`herd.spec.md`](../../Herd/specs/herd.spec.md#
 | `POST /api/users` | `users.manage` | 201 `UserItem` | 400, 409 |
 | `PUT /api/users/{id}` | `users.manage` | 200 `UserItem` | 400, 404, 409 |
 | `POST /api/users/{id}/reset-password` | `users.manage` | 200 `UserItem` | 400, 404 |
+| `GET /api/audit` | `users.manage` | 200 `AuditPage` (ver `Modules/Audit/specs/audit.spec.md`) | 400 |
 
 ```ts
 RoleItem { code, name, division: 'general' | 'livestock' | 'cheese', description }

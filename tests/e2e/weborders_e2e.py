@@ -1,0 +1,126 @@
+import config
+import apiauth
+import re, sys, json, datetime, urllib.request, urllib.parse
+from playwright.sync_api import sync_playwright
+OUT = sys.argv[1]; BASE = config.BASE; API = config.API
+today = datetime.date.today(); ago = lambda n: (today - datetime.timedelta(days=n))
+fails = 0
+def check(cond, msg):
+    global fails
+    print(('OK   ' if cond else 'FALLA ') + msg); fails += 0 if cond else 1
+def api(path, body=None, method=None):
+    req = urllib.request.Request(API + path, method=method or ('POST' if body is not None else 'GET'), data=json.dumps(body).encode() if body is not None else None, headers={'Content-Type': 'application/json'})
+    return json.loads(urllib.request.urlopen(req).read())
+
+cb = api('/herd/breeds', {'speciesId': 2, 'name': 'Criolla', 'purpose': 'milk'})
+g = api('/herd/animals', {'visualTag': 'CAB-1', 'speciesId': 2, 'breedId': cb['id'], 'sex': 'F', 'birthDate': '2021-01-01'})['id']
+api('/reproduction/births', {'damId': g, 'birthDate': '2024-03-01', 'stillbornCount': 1})
+d1 = api('/milking/days', {'collectionDate': ago(1).isoformat(), 'totalLiters': 100, 'goatIds': [g]})
+own = {p['sku']: p['id'] for p in api('/cheese/catalog')['ownCheeses']}
+api('/cheese/batches', {'milkLotId': d1['id'], 'outputs': [{'productId': own['QSO-CAN'], 'quantity': 15, 'pieces': 3}, {'productId': own['QSO-PAN'], 'quantity': 10}]})
+
+with sync_playwright() as p:
+    b = p.chromium.launch(**config.CHROME, args=['--no-sandbox'])
+    # Cliente sin sesión, en celular
+    cli = b.new_context(viewport={'width': 390, 'height': 844}, ignore_https_errors=True)
+    pg = cli.new_page(); errors = []
+    pg.on('pageerror', lambda e: errors.append('PAGEERROR ' + str(e)))
+    pg.goto(BASE + '/', wait_until='networkidle')
+    check(pg.locator('.lp-label').count() == 0 and 'Etiqueta de ejemplo' not in pg.locator('body').inner_text(), 'Sin la etiqueta de ejemplo')
+    check('MXN' not in pg.locator('.lp-products').inner_text() and '$' not in pg.locator('.lp-products').inner_text(), 'Las tarjetas no muestran precios')
+    dlg = pg.locator('dialog.lp-order')
+    close = lambda: (dlg.get_by_role('button', name='Cerrar').click(), pg.wait_for_timeout(200))
+    pg.get_by_role('button', name='Agregar canasta').click(); pg.wait_for_timeout(500)
+    check('$120 MXN el kilo' in dlg.inner_text() and 'unos 5 kg' in dlg.inner_text() and '$600 MXN' in dlg.inner_text(), 'Al pedir aparece el precio del sistema: canasta por pieza de unos 5 kg')
+    dlg.get_by_role('button', name='Kilos').click(); pg.wait_for_timeout(100)
+    dlg.get_by_label('Kilos de Queso Canasta de Cabra').fill('7.5'); dlg.get_by_label('Kilos de Queso Canasta de Cabra').press('Tab'); pg.wait_for_timeout(100)
+    check('$900 MXN' in dlg.inner_text(), 'Canasta por kilos: 7.5 kg son $900')
+    dlg.get_by_role('button', name='Piezas').click(); pg.wait_for_timeout(100)
+    check(dlg.get_by_role('button', name='Piezas').get_attribute('aria-pressed') == 'true' and '$1,200 MXN' in dlg.inner_text(), 'De vuelta a piezas: 7.5 kg son unas 2 piezas')
+    dlg.locator('li', has_text='Canasta').get_by_role('button', name='Quitar', exact=True).click(); close()
+    pg.get_by_role('button', name='Agregar canasta').click(); close()
+    pg.get_by_role('button', name='Agregar panela').click(); dlg.get_by_role('button', name=re.compile('Agregar a Queso Panela')).click(); close()
+    pg.get_by_role('button', name=re.compile(r'Cotizar')).first.click(); pg.wait_for_timeout(300)
+    check('7 kg' in dlg.inner_text() and 'De 4 a 10 kg' not in dlg.inner_text() and 'Cómo apartamos' not in dlg.inner_text(), 'Carrito: 7 kg, sin mensajes de kilos')
+    pg.screenshot(path=f'{OUT}/w_carrito.png')
+    dlg.get_by_role('button', name='Apartar mi pedido').click(); pg.wait_for_timeout(200)
+    dlg.get_by_role('button', name='Enviar pedido').click(); pg.wait_for_timeout(200)
+    check('Escribe tu nombre' in dlg.inner_text(), 'Valida el nombre')
+    dlg.get_by_label('Nombre').fill('Rosa Treviño'); dlg.get_by_label('Teléfono').fill('866 222 3344')
+    dlg.get_by_label(re.compile('¿Para qué día?')).fill((today + datetime.timedelta(days=1)).isoformat())
+    dlg.get_by_label(re.compile('Envío a Monclova')).check(); pg.wait_for_timeout(100)
+    dlg.get_by_label('Ciudad').select_option('Frontera'); dlg.get_by_label('Dirección de entrega').fill('Calle Juárez 300, Centro')
+    pg.screenshot(path=f'{OUT}/w_datos.png', full_page=False)
+    dlg.get_by_role('button', name='Enviar pedido').click(); pg.wait_for_timeout(800)
+    txt = dlg.inner_text(); m = re.search(r'SC-\d{6}-\d{3}', txt)
+    check(m is not None and 'Lo recibimos' in txt, 'Pedido enviado con folio')
+    folio = m.group(0) if m else ''
+    pg.screenshot(path=f'{OUT}/w_folio.png')
+    check('(0)' in pg.get_by_role('button', name=re.compile(r'^Pedido \(')).inner_text(), 'El carrito se vació')
+
+    # Panel
+    ctx = b.new_context(viewport={'width': 1366, 'height': 900}, ignore_https_errors=True); apiauth.browser_login(ctx, BASE)
+    pp = ctx.new_page(); pp.on('pageerror', lambda e: errors.append('PAGEERROR ' + str(e)))
+    pp.goto(f'{BASE}/panel/ventas', wait_until='networkidle')
+    check('1 pedido de la página por confirmar' in pp.locator('main').inner_text(), 'Ventas avisa del pedido de la página')
+    pp.locator('summary', has_text='Ventas').first.click(); pp.get_by_role('link', name='Pedidos de la página').first.click(); pp.wait_for_url(re.compile('pedidos-web')); pp.wait_for_timeout(500)
+    card = pp.locator('.web-order', has_text=folio)
+    ct = card.inner_text()
+    check('Rosa Treviño' in ct and 'Envío a Frontera' in ct and '1 pieza (unos 5 kg)' in ct and 'Cabrito' in ct, 'La tarjeta muestra cliente, envío y notas')
+    pp.screenshot(path=f'{OUT}/w_bandeja.png', full_page=True)
+    card.get_by_role('button', name='Confirmar y apartar').click(); pp.wait_for_timeout(300)
+    d = pp.locator('dialog[open]')
+    d.get_by_role('button', name='Confirmar').click(); pp.wait_for_timeout(400)
+    check('costo del envío' in d.inner_text(), 'Pide costo de envío')
+    d.get_by_label('Costo del envío').fill('180'); d.get_by_label(re.compile('Mensaje para el cliente')).fill('Sale mañana a las 10')
+    pp.screenshot(path=f'{OUT}/w_confirmar.png')
+    d.get_by_role('button', name='Confirmar').click(); pp.wait_for_timeout(800)
+    ct = card.inner_text()
+    check('Confirmado' in ct and 'Pedido 1' in ct and '$180.00' in ct, 'Confirmado y apartado en ventas')
+    wa = card.get_by_role('link', name='Avisar por WhatsApp').get_attribute('href')
+    check(wa.startswith('https://wa.me/528662223344?text=') and 'confirmado' in urllib.parse.unquote(wa), 'Enlace de WhatsApp con el mensaje de confirmación')
+    card.get_by_role('button', name=re.compile('Se envió')).click(); pp.wait_for_timeout(300)
+    d.get_by_label('Forma de pago').select_option('transfer'); d.get_by_role('button', name='Concluir').click(); pp.wait_for_timeout(800)
+    pp.get_by_role('button', name='Concluidos').click(); pp.wait_for_timeout(200)
+    check('Se envió a Frontera' in card.inner_text(), 'Concluido como enviado')
+
+    # El cliente consulta
+    pg.reload(wait_until='networkidle'); pg.wait_for_timeout(500)
+    check(f'Tu pedido {folio}: Enviado' in pg.locator('.lp-notice').inner_text(), 'Al volver a la página el cliente ve la respuesta')
+    pg.get_by_role('button', name='Ver mis pedidos').click(); pg.wait_for_timeout(800)
+    check(f'{folio} · Enviado' in dlg.inner_text() and 'Sale mañana a las 10' in dlg.inner_text(), 'Mis pedidos: estado y mensaje del rancho')
+    pg.screenshot(path=f'{OUT}/w_consulta.png')
+
+    # No alcanza: el rancho propone y el cliente elige en la página
+    big = api('/public/cheese-orders', {'customerName': 'Tienda Lupita', 'phone': '8667001122', 'deliveryType': 'pickup', 'items': [{'sku': 'QSO-CAN', 'pieces': 4}]})
+    pp.get_by_role('button', name='Actualizar').click(); pp.wait_for_timeout(600)
+    pp.get_by_role('button', name='Por atender').click(); pp.wait_for_timeout(200)
+    card = pp.locator('.web-order', has_text=big['folio'])
+    check('No alcanza la existencia' in card.inner_text() and 'Solo hay 2 piezas' in card.inner_text(), 'La bandeja avisa que no alcanza')
+    card.get_by_role('button', name='No alcanza: proponer').click(); pp.wait_for_timeout(300)
+    d.get_by_label(re.compile('Para qué día tendrás')).fill((today + datetime.timedelta(days=2)).isoformat())
+    d.get_by_label(re.compile('Mensaje para el cliente')).fill('El miércoles sale tanda')
+    pp.screenshot(path=f'{OUT}/w_proponer.png')
+    d.get_by_role('button', name='Guardar propuesta').click(); pp.wait_for_timeout(800)
+    check('Esperando al cliente' in card.inner_text() and 'Al proponer había 2 piezas' in card.inner_text(), 'Propuesta guardada: esperando al cliente')
+    wa = urllib.parse.unquote(card.get_by_role('link', name='Avisar por WhatsApp').get_attribute('href'))
+    check('no nos alcanza' in wa and 'Todo junto' in wa, 'WhatsApp con las opciones')
+    pg.reload(wait_until='networkidle'); pg.wait_for_timeout(400)
+    pg.get_by_role('button', name=re.compile(r'^Pedido \(')).click(); pg.wait_for_timeout(300)
+    dlg.get_by_role('button', name=re.compile('Mira si ya te contestamos')).click(); pg.wait_for_timeout(500)
+    dlg.get_by_label('Folio').fill(big['folio']); dlg.get_by_label('Teléfono').fill('866 700 1122')
+    dlg.get_by_role('button', name='Consultar').click(); pg.wait_for_timeout(800)
+    txt = dlg.inner_text()
+    check('No alcanza' in txt and 'hay 2 piezas' in txt and 'El miércoles sale tanda' in txt, 'El cliente ve cuánto hay y el mensaje')
+    pg.screenshot(path=f'{OUT}/w_opciones.png')
+    dlg.get_by_role('button', name=re.compile('^Lo que hay')).click(); pg.wait_for_timeout(1200)
+    txt = dlg.inner_text()
+    check(f"{big['folio']}-R" in txt and 'Confirmado' in txt, 'Eligió lo que hay ahora; el resto va con el folio -R')
+    pg.screenshot(path=f'{OUT}/w_eligio.png')
+    pp.get_by_role('button', name='Actualizar').click(); pp.wait_for_timeout(800)
+    rest = pp.locator('.web-order', has=pp.locator('.web-order-folio', has_text=f"{big['folio']}-R"))
+    check(rest.count() == 1 and 'Complemento de' in rest.inner_text(), 'La bandeja muestra el complemento')
+    pp.screenshot(path=f'{OUT}/w_bandeja2.png', full_page=True)
+    check(not errors, f'Sin errores de página {errors[:3]}')
+    b.close()
+print('\nFALLAS:', fails); sys.exit(1 if fails else 0)

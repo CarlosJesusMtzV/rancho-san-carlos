@@ -5,7 +5,8 @@ import { defineConfig } from 'vite'
 // La API se alcanza por el mismo origen (/api) para que la cookie de sesión funcione.
 // API_PROXY_TARGET permite apuntar a otro puerto, p. ej. https://localhost:7010.
 const proxy = {
-  '/api': { target: process.env.API_PROXY_TARGET ?? 'https://localhost:7001', secure: false },
+  // ws: los avisos en tiempo real (SignalR, /api/hubs) usan WebSocket.
+  '/api': { target: process.env.API_PROXY_TARGET ?? 'https://localhost:7001', secure: false, ws: true },
 }
 
 export default defineConfig({

@@ -59,6 +59,18 @@ Estados: `pending` → (`offered` →) `confirmed` → `completed`; o `rejected`
 
 En el panel cada pedido tiene «Avisar por WhatsApp»: abre WhatsApp con el mensaje listo según el estado (recibido, confirmado con fecha, envío y total, rechazado con el motivo, entregado o enviado).
 
+## Tiempo real (SignalR)
+
+Hub `/api/hubs/web-orders` (`Modules/Realtime/WebOrdersHub.cs`), sin sesión obligatoria; nginx pasa el WebSocket.
+
+- **Panel:** al conectarse con permiso `sales.cheese` entra al grupo `panel` y recibe `webOrderCreated` (pedido nuevo)
+  y `webOrderChanged` (`{id, folio, status, customerName, totalKg}`). El panel muestra un aviso «Nuevo pedido de la página»
+  en cualquier pantalla y la bandeja y el resumen de Ventas se recargan solos.
+- **Cliente:** `WatchOrder(folio, phone)` lo suma al grupo de su folio si el teléfono coincide (máximo 10 intentos por
+  conexión) y recibe `orderStatus` con el mismo `PublicOrderStatus` de la consulta: la confirmación, la propuesta o la
+  entrega le aparecen sin recargar. La página sigue los pedidos que el navegador recuerda.
+- Los avisos salen después de guardar; si fallan, el pedido ya quedó guardado (solo se registra en el log).
+
 ## Tablas
 
 `web_orders` y `web_order_items` (migración 13; `web_order_items.pieces` en la 15; propuesta en la 17: `offer_date`, `offer_choice`,

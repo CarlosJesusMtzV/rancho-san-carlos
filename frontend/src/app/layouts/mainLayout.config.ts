@@ -73,5 +73,6 @@ export const sidebarNavigation: NavigationItem[] = [
     ],
   },
   { label: 'Usuarios', to: '/panel/usuarios' },
+  { label: 'Bitácora', to: '/panel/usuarios/bitacora' },
   { label: 'Sitio público', to: '/' },
 ]

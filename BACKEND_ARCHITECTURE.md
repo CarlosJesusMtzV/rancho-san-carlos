@@ -12,6 +12,9 @@
 - **Base de Datos:** PostgreSQL (mediante Npgsql Entity Framework Core Provider)
 - **Inyección de Dependencias & Configuración:** Contenedor nativo de .NET (`Microsoft.Extensions.DependencyInjection` / `Microsoft.Extensions.Configuration`)
 - **Entorno de Ejecución:** Contenedores Linux / Docker
+- **Documentación de la API:** OpenAPI (`Microsoft.AspNetCore.OpenApi`, con los comentarios XML de los controladores) en `/api/openapi/v1.json` y Swagger UI en `/api/docs` (se apaga con `OpenApi__Enabled=false`).
+- **Tiempo real:** SignalR, hub `/api/hubs/web-orders` (avisos de pedidos de la página al panel y al cliente).
+- **Lecturas de reportes:** un segundo `TecNMDbContext` de solo lectura (`[FromKeyedServices(TecNMDbContext.ReadOnlyKey)]`) contra la réplica de PostgreSQL.
 
 ---
 

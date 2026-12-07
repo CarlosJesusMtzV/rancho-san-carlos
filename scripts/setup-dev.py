@@ -15,7 +15,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 ENV_FILE = ROOT / '.env'
 KEYS = ('COMPOSE_PROJECT_NAME', 'TECNM_FRONTEND_PORT', 'TECNM_BACKEND_PORT',
-        'TECNM_DB_PASSWORD', 'TECNM_OWNER_USERNAME', 'TECNM_OWNER_PASSWORD')
+        'TECNM_DB_PASSWORD', 'TECNM_REPLICA_PASSWORD', 'TECNM_OWNER_USERNAME', 'TECNM_OWNER_PASSWORD')
 
 
 def read_settings():
@@ -117,6 +117,21 @@ def check_ports(ports, project, *, interactive):
     return True
 
 
+def pending_postgres_upgrade(project):
+    """Hay datos en el volumen de PostgreSQL 15 y aún no en el de 19: arrancar crearía una base vacía."""
+    try:
+        volumes = set(run(['docker', 'volume', 'ls', '--format', '{{.Name}}'], capture=True).stdout.split())
+    except (OSError, subprocess.CalledProcessError):
+        return False
+    if f'{project}_postgres_data' in volumes and f'{project}_pgdata' not in volumes:
+        print('Este equipo tiene la base en PostgreSQL 15 (volumen '
+              f'{project}_postgres_data). Primero pásala a PostgreSQL 19 con:\n'
+              f'  ./scripts/actualizar-a-postgres19.sh --project-name {project}\n'
+              'No se cambió nada.', file=sys.stderr)
+        return True
+    return False
+
+
 def write_settings(settings):
     lines = ENV_FILE.read_text().splitlines() if ENV_FILE.exists() else []
     lines = [line for line in lines if not any(re.match(rf'^\s*{key}\s*=', line) for key in KEYS)]
@@ -181,6 +196,8 @@ def main():
     settings.update(COMPOSE_PROJECT_NAME=args.project_name, TECNM_FRONTEND_PORT=str(ports['frontend']),
                     TECNM_BACKEND_PORT=str(ports['backend']))
     settings['TECNM_DB_PASSWORD'] = settings.get('TECNM_DB_PASSWORD') or secrets.token_hex(24)
+    # Usuario de replicación para la réplica de solo lectura (solo se crea al inicializar un volumen nuevo).
+    settings['TECNM_REPLICA_PASSWORD'] = settings.get('TECNM_REPLICA_PASSWORD') or secrets.token_hex(24)
     # Primer dueño del panel: la API lo crea solo si aún no hay cuentas; la contraseña es temporal.
     settings['TECNM_OWNER_USERNAME'] = settings.get('TECNM_OWNER_USERNAME') or 'dueno'
     settings['TECNM_OWNER_PASSWORD'] = settings.get('TECNM_OWNER_PASSWORD') or 'rsc' + secrets.token_hex(6)
@@ -192,12 +209,15 @@ def main():
     def execute(*arguments):
         return run(compose + list(arguments), env=environment)
 
+    if pending_postgres_upgrade(args.project_name):
+        return 1
+
     try:
         execute('build')
         if not check_ports(ports, args.project_name, interactive=False):
             return 2
         execute('up', '-d', '--wait', '--wait-timeout', '120', 'db')
-        execute('up', '-d', '--wait', '--wait-timeout', '120', 'backend', 'frontend')
+        execute('up', '-d', '--wait', '--wait-timeout', '180', 'db-replica', 'backend', 'frontend')
     except subprocess.CalledProcessError:
         print('No se pudo completar el arranque Docker. Los datos del volumen se conservan.', file=sys.stderr)
         check_ports(ports, args.project_name, interactive=False)
@@ -205,8 +225,9 @@ def main():
         return 1
 
     print(f"\nTecNM listo:\n  Frontend: https://localhost:{ports['frontend']}\n  Backend:  https://localhost:{ports['backend']}/api/health\n"
-          f"  Contenedores: {args.project_name}-frontend, {args.project_name}-backend, {args.project_name}-postgres\n"
-          '  PostgreSQL: db:5432, accesible solo desde la red de datos del backend.\n'
+          f"  Contenedores: {args.project_name}-frontend, {args.project_name}-backend, {args.project_name}-postgres, {args.project_name}-postgres-replica\n"
+          '  PostgreSQL 19: db:5432 (principal) y db-replica:5432 (solo lectura), accesibles solo desde la red de datos.\n'
+          '  Documentación de la API: /api/docs\n'
           '  database.sql: se ejecuta solo al inicializar un volumen nuevo.\n'
           '  Detener: docker compose stop\n  Logs: docker compose logs -f\n'
           '  HTTPS local usa un certificado autofirmado.\n'

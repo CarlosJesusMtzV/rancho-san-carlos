@@ -788,7 +788,7 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
             .ToDictionary(group => group.Key, group => group.Max(item => item.AllowedFrom));
     }
 
-    private async Task<List<OrderLine>> ToLinesAsync(IReadOnlyList<OrderItem> items, CancellationToken cancellationToken)
+    internal async Task<List<OrderLine>> ToLinesAsync(IReadOnlyList<OrderItem> items, CancellationToken cancellationToken)
     {
         var outputIds = items.Where(item => item.CheeseBatchOutputId is not null).Select(item => item.CheeseBatchOutputId!.Value).ToList();
         var purchaseIds = items.Where(item => item.CheesePurchaseId is not null).Select(item => item.CheesePurchaseId!.Value).ToList();
@@ -830,7 +830,7 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
             .ToList();
     }
 
-    private static OrderSummary ToSummary(Order order, string? folio) => new(
+    internal static OrderSummary ToSummary(Order order, string? folio) => new(
         order.Id,
         order.CustomerId,
         order.Customer.LegalName,
@@ -855,7 +855,7 @@ public sealed partial class SalesService(TecNMDbContext db, ICurrentUser current
 
     private static string Day(DateOnly date) => date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 
-    private static string Quantity(decimal value, string saleUnit) =>
+    internal static string Quantity(decimal value, string saleUnit) =>
         saleUnit == Product.UnitPiece ? $"{value:0} {(value == 1 ? "pieza" : "piezas")}" : $"{value.ToString("0.###", CultureInfo.InvariantCulture)} kg";
 
     [GeneratedRegex("^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$")]

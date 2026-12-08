@@ -115,4 +115,27 @@ s, b = call('POST', f'{V}/orders', {'customerId': rest['id'], 'orderDate': iso(t
 s, b = call('POST', f'{V}/orders', {'customerId': rest['id'], 'orderDate': iso(today), 'items': [{'kind': 'cheese', 'source': 'batch', 'sourceId': CAN9, 'quantity': 1, 'pieces': 0}]}); check(s == 422, 'V11 cero piezas 422', b)
 s, b = call('POST', f'{V}/orders', {'customerId': buyer['id'], 'orderDate': iso(today), 'items': [{'kind': 'animal', 'sourceId': A['CAB-2'], 'quantity': 40, 'unitPrice': 300}]}); check(s == 422 and 'solo se venden cabritos machos' in det(b), 'V12 cabra hembra no se vende en pie 422', b)
 s, av = call('GET', f'{V}/available'); check(all(x['animalId'] not in (A['CAB-1'], A['CAB-2']) for x in av['animals']), 'V12 las cabras hembra no aparecen para venta', av['animals'])
+# 10. Exportar: ventas a Excel, nota de venta en PDF y bitácora a Excel
+import zipfile, io
+def download(path):
+    try:
+        with urllib.request.urlopen(R + path) as r: return r.status, r.headers.get('Content-Type', ''), r.headers.get('Content-Disposition', ''), r.read()
+    except urllib.error.HTTPError as e: return e.code, e.headers.get('Content-Type', ''), '', e.read()
+def xlsx_text(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as z: return ' '.join(z.read(n).decode() for n in z.namelist() if n.endswith('sharedStrings.xml') or 'worksheets/' in n)
+s, ct, cd, data = download(f'{V}/orders/export?from={ago(30)}&to={iso(today)}')
+txt = xlsx_text(data) if s == 200 else ''
+check(s == 200 and 'spreadsheetml' in ct and '.xlsx' in cd, 'X1 ventas en Excel', (s, ct, cd))
+check('Productos' in txt and 'Restaurante El Mezquite' in txt and 'Queso Canasta de Cabra' in txt and 'Total vendido' in txt, 'X1 el Excel trae ventas, productos y total', txt[:200])
+s, ct, cd, data = download(f'{V}/orders/export?from={iso(today)}&to={ago(3)}'); check(s == 400, 'X2 periodo al revés 400', s)
+s, ct, cd, data = download(f'{V}/orders/{o9["id"]}/note')
+check(s == 200 and ct == 'application/pdf' and data[:5] == b'%PDF-' and f'nota-de-venta-{o9["id"]}.pdf' in cd, 'X3 nota de venta en PDF', (s, ct, cd))
+s, ct, cd, data = download(f'{V}/orders/999/note'); check(s == 404, 'X3 nota de un pedido inexistente 404', s)
+s, ct, cd, data = download('/audit/export?table=orders')
+txt = xlsx_text(data) if s == 200 else ''
+check(s == 200 and 'Pedidos y ventas' in txt and 'Alta' in txt and 'Cliente: Restaurante El Mezquite' in txt, 'X4 bitácora en Excel con los filtros', txt[:200])
+apiauth.create_user('vaquero_x', ['cowboy'])
+apiauth.login('vaquero_x', 'Trabajo2026x')
+check(download(f'{V}/orders/export')[0] == 403 and download('/audit/export')[0] == 403, 'X5 sin permiso no se exporta 403')
+apiauth.owner()
 print('FALLAS:', fails)

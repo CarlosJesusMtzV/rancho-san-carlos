@@ -1,3 +1,4 @@
+import { downloadFile } from '../../../shared/api/download'
 import { http } from '../../../shared/api/http'
 import type { SessionRole } from '../../../shared/auth/session'
 import type { AuditFilter, AuditPage, UserInput, UserItem } from '../types/access'
@@ -24,4 +25,9 @@ export async function resetPassword(id: number, password: string): Promise<UserI
 
 export async function listAudit(filter: AuditFilter): Promise<AuditPage> {
   return (await http.get<AuditPage>('/audit', { params: filter })).data
+}
+
+/** La bitácora con los mismos filtros, en Excel. */
+export function exportAudit(filter: Omit<AuditFilter, 'page'>): Promise<void> {
+  return downloadFile('/audit/export', filter, 'bitacora.xlsx')
 }

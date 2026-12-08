@@ -7,7 +7,7 @@ import { can } from '../../../shared/auth/session'
 import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard, UiDialog, UiField, UiLoadError, UiRadio, UiTable, UiToast } from '../../../shared/components'
 import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
 import CustomerDialog from '../components/CustomerDialog.vue'
-import { cancelOrder, createOrder, deleteInvoice, deliverOrder, getCatalog, getOrder, listAvailable, listCustomers, saveInvoice, updateOrder } from '../api/salesApi'
+import { cancelOrder, createOrder, deleteInvoice, deliverOrder, downloadOrderNote, getCatalog, getOrder, listAvailable, listCustomers, saveInvoice, updateOrder } from '../api/salesApi'
 import { deliveryLabels, formatQuantity, paymentLabels, paymentOptions, priceUnit, statusLabels, statusTone } from '../data/labels'
 import type { AvailableItems, Customer, LineKind, OrderDetail, PaymentMethod, SalesCatalog, SaleUnit } from '../types/sales'
 
@@ -288,6 +288,20 @@ watch(() => form.orderDate, () => {
 })
 
 onMounted(load)
+
+// Nota de venta en PDF para mandarla al cliente o imprimirla.
+const noteBusy = ref(false)
+async function downloadNote(): Promise<void> {
+  if (!order.value) return
+  noteBusy.value = true
+  try {
+    await downloadOrderNote(order.value.id)
+  } catch (cause) {
+    toast.value?.show(`No se descargó la nota: ${getApiErrorMessage(cause)}`)
+  } finally {
+    noteBusy.value = false
+  }
+}
 </script>
 
 <template>
@@ -295,6 +309,7 @@ onMounted(load)
     <template #actions>
       <div class="panel-toolbar">
         <RouterLink class="btn secondary" :to="{ name: 'sales' }">Volver a ventas</RouterLink>
+        <UiButton v-if="order" variant="secondary" :loading="noteBusy" @click="downloadNote">Nota de venta (PDF)</UiButton>
         <UiButton v-if="order?.status === 'confirmed'" @click="deliverOpen = true; actionError = ''">Entregar y cobrar</UiButton>
         <UiButton v-if="order && order.status !== 'cancelled' && (order.status === 'confirmed' || can('sales.cancel'))" variant="danger" @click="cancelOpen = true; actionError = ''">
           {{ order.status === 'delivered' ? 'Cancelar venta' : 'Cancelar encargo' }}

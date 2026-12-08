@@ -43,7 +43,9 @@ Base `/api/sales`. Errores con el formato común de [`herd.spec.md`](../../Herd/
 | `PUT /customers/{id}` | 200 `Customer` | 400, 404, 409 |
 | `GET /available?date=&orderId=` | 200 `Available` | — |
 | `GET /orders?status&from&to` | 200 `OrderSummary[]` | 400 |
+| `GET /orders/export?from&to&status` | 200 Excel (.xlsx) | 400 |
 | `GET /orders/{id}` | 200 `OrderDetail` | 404 |
+| `GET /orders/{id}/note` | 200 PDF | 404 |
 | `POST /orders` | 201 `OrderDetail` | 400, 404, 409, 422 |
 | `PUT /orders/{id}` | 200 `OrderDetail` | 400, 404, 409, 422 |
 | `POST /orders/{id}/deliver` | 200 `OrderDetail` | 400, 404, 409, 422 |
@@ -54,6 +56,12 @@ Base `/api/sales`. Errores con el formato común de [`herd.spec.md`](../../Herd/
 
 - `GET /available` devuelve lo que se puede vender en la fecha (hoy si no se indica); con `orderId` incluye lo que ya aparta ese encargo para poder editarlo.
 - `GET /orders` sin rango: últimos 90 días; los encargos pendientes se listan siempre.
+- `GET /orders/export` (`SalesExportService`, ClosedXML): ventas con fecha de pedido en el periodo (sin fechas, el mes en curso; máximo 3 años).
+  Hoja «Ventas»: venta, fecha, cliente, estado, entrega, fecha de entrega, forma de pago, productos, total y factura, con el
+  total vendido sin las canceladas. Hoja «Productos»: un renglón por producto con origen (tanda, compra, arete o canal), cantidad,
+  unidad, piezas, precio e importe. `status` opcional como en `GET /orders`.
+- `GET /orders/{id}/note` (QuestPDF, licencia Community): nota de venta tamaño carta con datos del cliente, entrega, productos,
+  total, pago y factura si los hay. Dice que no es comprobante fiscal.
 
 ### Contratos
 
@@ -104,3 +112,4 @@ SaveInvoice { fiscalFolio, issueDate, taxes? }
 6. La factura exige RFC del cliente, folio único y pedido entregado; con factura, la venta no se cancela.
 7. `GET /summary` suma lo entregado en el mes por tipo y cuenta los encargos pendientes.
 8. 15.4 kg de canasta en 3 piezas a $115 dan $1,771 y el renglón guarda 3 piezas; panela con piezas responde 400; vender en pie una cabra hembra responde 422 y no aparece disponible.
+9. El Excel de ventas trae las hojas «Ventas» y «Productos» con el total vendido; un periodo al revés responde 400; la nota de venta es un PDF; sin permiso de ventas, 403.

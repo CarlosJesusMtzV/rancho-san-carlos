@@ -21,6 +21,11 @@ Pantallas del módulo Ventas como rutas hijas de `/panel`. Consumen la API de [`
 5. **Pedidos de la página.** Tarjetas con folio, cliente (teléfono para llamar), quesos, kilos, regla, entrega y notas. «Confirmar y apartar» abre una ventana con fecha, costo de envío (si se envía) y mensaje; crea el encargo si hay queso. Confirmado: «Se dejó aquí» o «Se envió» con forma de pago concluye la venta; «Cancelar» libera el queso. Recibido: «Rechazar» con motivo. Ventas avisa cuántos hay por confirmar. «Avisar por WhatsApp» abre el mensaje listo para el cliente según el estado; la canasta pedida por piezas se ve como «2 piezas (unos 10 kg)».
 6. **Factura.** En una venta entregada: folio fiscal, fecha e impuestos; se puede quitar.
 
+## Exportar
+
+- Ventas: botón «Exportar a Excel» abre un diálogo con periodos rápidos (este mes, mes pasado, este año), fechas y estado; descarga el .xlsx.
+- Pedido: botón «Nota de venta (PDF)» en cualquier pedido guardado; si falla, aviso en el toast.
+
 ## Aceptación
 
 1. Con la API real: venta en el momento de queso, encargo de un becerro entregado después y cancelación de un encargo.

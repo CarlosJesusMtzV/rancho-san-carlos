@@ -8,6 +8,7 @@ La base guarda cada alta, cambio y baja de cualquier tabla en `audit_log` con un
 | Método | Ruta | Descripción |
 | --- | --- | --- |
 | GET | `/api/audit?table=&action=&userId=&recordId=&from=&to=&logins=&page=` | Cambios del más reciente al más viejo, de 20 en 20. `action`: `insert`, `update`, `delete` (baja lógica o borrado) o `restore`. `userId=0`: sin usuario (página pública o sistema). `from`/`to`: días del rancho (UTC-6). `logins=true`: incluye las entradas al sistema (cambios de `users.last_login_at`), que por omisión se ocultan. |
+| GET | `/api/audit/export?` (mismos filtros, sin `page`) | Los cambios en Excel (.xlsx): fecha y hora, usuario, acción, tabla, registro, qué y detalle (cada campo antes → después). Como máximo los 10,000 más recientes. |
 
 `AuditPage`: `total`, `page`, `pageSize`, `items[]` y `tables[]` (nombre y etiqueta en español para el filtro).
 Cada `AuditItem` trae `changedAt`, `table`, `tableLabel`, `recordId`, `description`, `summary`, `action`, `userId`, `userName` y
@@ -28,7 +29,7 @@ Se lee de la réplica de solo lectura (contexto `TecNMDbContext.ReadOnlyKey`); s
 ## Pantalla
 
 `/panel/usuarios/bitacora` («Bitácora» en el menú): filtros por tabla, acción, usuario, registro y fechas, y un interruptor
-«Mostrar entradas al sistema». Los cambios van agrupados por día (Hoy, Ayer, fecha). Cada uno lleva un ícono por acción, el
+«Mostrar entradas al sistema», y el botón «Exportar a Excel» con los mismos filtros. Los cambios van agrupados por día (Hoy, Ayer, fecha). Cada uno lleva un ícono por acción, el
 nombre del registro, la acción, la tabla, quién y la hora. Un cambio muestra cada campo como antes (tachado) → después;
 un alta o una baja muestra sus datos en cuadrícula (los primeros 4 y «Ver los N datos»).
 

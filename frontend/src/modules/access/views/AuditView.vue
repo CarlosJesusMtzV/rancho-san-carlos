@@ -2,8 +2,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
-import { UiBasePage, UiButton, UiCard, UiField, UiLoadError, UiPager, UiToggle } from '../../../shared/components'
-import { listAudit, listUsers } from '../api/accessApi'
+import { UiAlert, UiBasePage, UiButton, UiCard, UiField, UiLoadError, UiPager, UiToggle } from '../../../shared/components'
+import { exportAudit, listAudit, listUsers } from '../api/accessApi'
 import type { AuditAction, AuditChange, AuditItem, AuditPage, UserItem } from '../types/access'
 
 // Bitácora de cambios: la llenan los triggers de la base en cada alta, cambio y baja; aquí solo se consulta.
@@ -44,6 +44,29 @@ async function load(): Promise<void> {
     error.value = getApiErrorMessage(cause)
   } finally {
     loading.value = false
+  }
+}
+
+// El Excel lleva los mismos filtros que la pantalla.
+const exporting = ref(false)
+const exportError = ref('')
+async function exportExcel(): Promise<void> {
+  exporting.value = true
+  exportError.value = ''
+  try {
+    await exportAudit({
+      table: filter.table || undefined,
+      action: filter.action || undefined,
+      userId: filter.userId === '' ? undefined : Number(filter.userId),
+      recordId: filter.recordId ? Number(filter.recordId) : undefined,
+      from: filter.from || undefined,
+      to: filter.to || undefined,
+      logins: filter.logins || undefined,
+    })
+  } catch (cause) {
+    exportError.value = getApiErrorMessage(cause)
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -120,12 +143,14 @@ const initials = (name: string) =>
             <UiToggle v-model="filter.logins" type="switch" label="Mostrar entradas al sistema" @update:model-value="search" />
             <div class="audit-buttons">
               <UiButton variant="secondary" @click="clear">Quitar filtros</UiButton>
+              <UiButton variant="secondary" :loading="exporting" @click="exportExcel">Exportar a Excel</UiButton>
               <UiButton type="submit" :loading="loading">Buscar</UiButton>
             </div>
           </div>
         </form>
       </UiCard>
 
+      <UiAlert v-if="exportError" tone="danger" title="No se pudo exportar">{{ exportError }}</UiAlert>
       <UiLoadError v-if="error" :message="error" @retry="load" />
       <p v-else-if="!page" aria-busy="true">Cargando…</p>
       <template v-else>

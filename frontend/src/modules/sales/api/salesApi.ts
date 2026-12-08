@@ -1,3 +1,4 @@
+import { downloadFile } from '../../../shared/api/download'
 import { http } from '../../../shared/api/http'
 import type {
   AvailableItems,
@@ -68,4 +69,14 @@ export async function deleteInvoice(id: number): Promise<OrderDetail> {
 
 export async function getSummary(): Promise<SalesSummary> {
   return (await http.get<SalesSummary>(`${base}/summary`)).data
+}
+
+/** Ventas del periodo en Excel (hojas «Ventas» y «Productos»). */
+export function exportOrders(params: { from: string; to: string; status?: OrderStatus }): Promise<void> {
+  return downloadFile('/sales/orders/export', params, `ventas-${params.from}-a-${params.to}.xlsx`)
+}
+
+/** Nota de venta del pedido en PDF. */
+export function downloadOrderNote(id: number): Promise<void> {
+  return downloadFile(`/sales/orders/${id}/note`, {}, `nota-de-venta-${id}.pdf`)
 }

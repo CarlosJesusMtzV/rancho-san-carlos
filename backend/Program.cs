@@ -122,6 +122,9 @@ builder.Services.AddScoped<MilkingService>();
 builder.Services.AddScoped<CheeseService>();
 builder.Services.AddScoped<SlaughterService>();
 builder.Services.AddScoped<SalesService>();
+builder.Services.AddScoped<TecNM.Api.Modules.Sales.SalesExportService>();
+// Notas de venta en PDF: QuestPDF con licencia Community (negocio con ingresos menores a 1 millón de dólares al año).
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 builder.Services.AddScoped<TecNM.Api.Modules.WebOrders.WebOrdersService>();
 builder.Services.AddScoped<TecNM.Api.Modules.Dashboard.DashboardService>();
 builder.Services.AddScoped<TecNM.Api.Modules.Audit.AuditService>();

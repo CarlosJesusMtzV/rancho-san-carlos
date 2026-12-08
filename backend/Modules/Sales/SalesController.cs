@@ -5,8 +5,28 @@ namespace TecNM.Api.Modules.Sales;
 
 [ApiController]
 [Route("api/sales")]
-public sealed class SalesController(SalesService sales) : ControllerBase
+public sealed class SalesController(SalesService sales, SalesExportService exports) : ControllerBase
 {
+    /// <summary>Ventas cuya fecha cae en el periodo, en Excel: hoja «Ventas» (una fila por venta) y «Productos» (una por producto vendido).
+    /// Sin fechas: el mes en curso. Estado opcional: confirmed, delivered, cancelled o all.</summary>
+    [RequirePermission(Permissions.SalesCheese, Permissions.SalesLivestock)]
+    [HttpGet("orders/export")]
+    public async Task<FileContentResult> ExportOrders([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] string? status,
+        CancellationToken cancellationToken)
+    {
+        var (file, name) = await exports.ExportOrdersAsync(from, to, status, cancellationToken);
+        return File(file, SalesExportService.ExcelType, name);
+    }
+
+    /// <summary>Nota de venta del pedido en PDF, para mandarla al cliente o imprimirla. No es un comprobante fiscal.</summary>
+    [RequirePermission(Permissions.SalesCheese, Permissions.SalesLivestock)]
+    [HttpGet("orders/{id:int}/note")]
+    public async Task<FileContentResult> OrderNote(int id, CancellationToken cancellationToken)
+    {
+        var (file, name) = await exports.OrderNoteAsync(id, cancellationToken);
+        return File(file, "application/pdf", name);
+    }
+
     [RequirePermission(Permissions.SalesCheese, Permissions.SalesLivestock)]
     [HttpGet("catalog")]
     public Task<SalesCatalog> GetCatalog(CancellationToken cancellationToken) => sales.GetCatalogAsync(cancellationToken);

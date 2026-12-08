@@ -4,7 +4,8 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
-import { UiAlert, UiBadge, UiBasePage, UiCard, UiChip, UiLoadError, UiMetric, UiTable, UiToast } from '../../../shared/components'
+import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard, UiChip, UiLoadError, UiMetric, UiTable, UiToast } from '../../../shared/components'
+import SalesExportDialog from '../components/SalesExportDialog.vue'
 import { formatDate, formatMoney, todayIso } from '../../../shared/utils/format'
 import { getSummary, listOrders } from '../api/salesApi'
 import { lastWebOrderEvent } from '../../../shared/realtime/panelWebOrders'
@@ -65,6 +66,8 @@ onMounted(async () => {
     void router.replace({ query: {} })
   }
 })
+
+const exportOpen = ref(false)
 </script>
 
 <template>
@@ -76,8 +79,10 @@ onMounted(async () => {
           Pedidos de la página<template v-if="webSummary?.pending"> ({{ webSummary.pending }})</template>
         </RouterLink>
         <RouterLink class="btn secondary" :to="{ name: 'customers' }">Clientes</RouterLink>
+        <UiButton variant="secondary" @click="exportOpen = true">Exportar a Excel</UiButton>
       </div>
     </template>
+    <SalesExportDialog v-model="exportOpen" />
 
     <UiLoadError v-if="error" :message="error" @retry="load" />
     <p v-else-if="!orders" aria-busy="true">Cargando…</p>

@@ -19,4 +19,13 @@ public sealed class AuditController(AuditService audit) : ControllerBase
         [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] bool logins = false, [FromQuery] int page = 1,
         CancellationToken cancellationToken = default) =>
         audit.ListAsync(table, action, userId, recordId, from, to, logins, page, cancellationToken);
+
+    /// <summary>Los cambios con los mismos filtros en Excel (.xlsx), como máximo los 10,000 más recientes.</summary>
+    [HttpGet("export")]
+    public async Task<FileContentResult> Export([FromQuery] string? table, [FromQuery] string? action, [FromQuery] int? userId, [FromQuery] long? recordId,
+        [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] bool logins = false, CancellationToken cancellationToken = default)
+    {
+        var (file, name) = await audit.ExportAsync(table, action, userId, recordId, from, to, logins, cancellationToken);
+        return File(file, TecNM.Api.Modules.Sales.SalesExportService.ExcelType, name);
+    }
 }

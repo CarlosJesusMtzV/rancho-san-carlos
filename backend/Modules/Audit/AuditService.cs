@@ -1,8 +1,10 @@
 using System.Text.Json;
+using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using TecNM.Api.Core.Entities;
 using TecNM.Api.Core.Errors;
 using TecNM.Api.Data;
+using TecNM.Api.Modules.Sales;
 
 namespace TecNM.Api.Modules.Audit;
 
@@ -10,6 +12,7 @@ namespace TecNM.Api.Modules.Audit;
 public sealed class AuditService([FromKeyedServices(TecNMDbContext.ReadOnlyKey)] TecNMDbContext db)
 {
     private const int PageSize = 20;
+    private const int MaxExport = 10_000;
     private static readonly HashSet<string> Noise = ["status", "created_at", "created_by", "updated_at", "updated_by", "deleted_by"];
     private static readonly TimeSpan RanchOffset = TimeSpan.FromHours(-6);
 
@@ -42,6 +45,73 @@ public sealed class AuditService([FromKeyedServices(TecNMDbContext.ReadOnlyKey)]
             throw ApiException.BadRequest("La página empieza en 1.");
         }
 
+        var query = Filter(table, action, userId, recordId, from, to, logins);
+        var total = await query.CountAsync(cancellationToken);
+        var rows = await query.OrderByDescending(entry => entry.Id).Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(cancellationToken);
+        var items = await ToItemsAsync(rows, cancellationToken);
+        return new AuditPage(total, page, PageSize, items, Labels.Select(pair => new AuditTable(pair.Key, pair.Value)).OrderBy(item => item.Label).ToList());
+    }
+
+    /// <summary>Los mismos cambios que la pantalla con esos filtros, en Excel (como máximo los <see cref="MaxExport"/> más recientes).</summary>
+    public async Task<(byte[] File, string Name)> ExportAsync(string? table, string? action, int? userId, long? recordId, DateOnly? from, DateOnly? to,
+        bool logins, CancellationToken cancellationToken)
+    {
+        var rows = await Filter(table, action, userId, recordId, from, to, logins).OrderByDescending(entry => entry.Id).Take(MaxExport)
+            .ToListAsync(cancellationToken);
+        var items = await ToItemsAsync(rows, cancellationToken);
+        var actions = new Dictionary<string, string>
+        {
+            [AuditLogEntry.Insert] = "Alta", [AuditLogEntry.Update] = "Cambio", [AuditLogEntry.Delete] = "Baja", [AuditLogEntry.Restore] = "Recuperado",
+        };
+
+        using var book = new XLWorkbook();
+        var sheet = book.Worksheets.Add("Bitácora");
+        var period = (from, to) switch
+        {
+            ({ } start, { } end) => $" del {SalesExportService.Day(start)} al {SalesExportService.Day(end)}",
+            ({ } start, null) => $" desde el {SalesExportService.Day(start)}",
+            (null, { } end) => $" hasta el {SalesExportService.Day(end)}",
+            _ => "",
+        };
+        SalesExportService.Title(sheet, $"Bitácora de cambios{period}", 7);
+        SalesExportService.Header(sheet, 3, "Fecha y hora", "Usuario", "Acción", "Tabla", "Registro", "Qué", "Detalle");
+        var row = 4;
+        foreach (var item in items)
+        {
+            sheet.Cell(row, 1).Value = new DateTimeOffset(DateTime.SpecifyKind(item.ChangedAt, DateTimeKind.Utc)).ToOffset(RanchOffset).DateTime;
+            sheet.Cell(row, 1).Style.DateFormat.Format = "dd/mm/yyyy hh:mm";
+            sheet.Cell(row, 2).Value = item.UserName;
+            sheet.Cell(row, 3).Value = item.Summary is null ? actions.GetValueOrDefault(item.Action, item.Action) : "Cuenta";
+            sheet.Cell(row, 4).Value = item.TableLabel;
+            if (item.RecordId is long record)
+            {
+                sheet.Cell(row, 5).Value = record;
+            }
+
+            sheet.Cell(row, 6).Value = item.Summary ?? item.Description ?? "";
+            sheet.Cell(row, 7).Value = string.Join("\n", item.Changes.Select(change => item.Action switch
+            {
+                AuditLogEntry.Insert => $"{change.Label}: {change.After}",
+                AuditLogEntry.Delete => $"{change.Label}: {change.Before}",
+                _ => $"{change.Label}: {change.Before ?? "vacío"} → {change.After ?? "vacío"}",
+            }));
+            sheet.Cell(row, 7).Style.Alignment.WrapText = true;
+            row++;
+        }
+
+        SalesExportService.Finish(sheet, 3, row - 1, [17, 20, 12, 24, 10, 36, 70]);
+        if (rows.Count == MaxExport)
+        {
+            sheet.Cell(row + 1, 1).Value = $"Solo se incluyen los {MaxExport:N0} cambios más recientes; acota las fechas para ver el resto.";
+        }
+
+        using var stream = new MemoryStream();
+        book.SaveAs(stream);
+        return (stream.ToArray(), $"bitacora-{Core.RanchClock.Today:yyyy-MM-dd}.xlsx");
+    }
+
+    private IQueryable<AuditLogEntry> Filter(string? table, string? action, int? userId, long? recordId, DateOnly? from, DateOnly? to, bool logins)
+    {
         var query = db.AuditLog.AsNoTracking();
         if (!logins)
         {
@@ -93,8 +163,11 @@ public sealed class AuditService([FromKeyedServices(TecNMDbContext.ReadOnlyKey)]
             query = query.Where(entry => entry.ChangedAt < until);
         }
 
-        var total = await query.CountAsync(cancellationToken);
-        var rows = await query.OrderByDescending(entry => entry.Id).Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(cancellationToken);
+        return query;
+    }
+
+    private async Task<List<AuditItem>> ToItemsAsync(List<AuditLogEntry> rows, CancellationToken cancellationToken)
+    {
         var users = rows.Where(row => row.UserId is not null).Select(row => row.UserId!.Value).Distinct().ToList();
         var names = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(item => users.Contains(item.Id))
             .ToDictionaryAsync(item => item.Id, item => item.FullName, cancellationToken);
@@ -149,7 +222,7 @@ public sealed class AuditService([FromKeyedServices(TecNMDbContext.ReadOnlyKey)]
                 entry.Row.UserId is int id ? names.GetValueOrDefault(id, $"Usuario {id}") : "Página pública o sistema",
                 Summarize(entry.Row, entry.Before, entry.After) is null ? Changes(entry.Row, entry.Before, entry.After, references) : []))
             .ToList();
-        return new AuditPage(total, page, PageSize, items, Labels.Select(pair => new AuditTable(pair.Key, pair.Value)).OrderBy(item => item.Label).ToList());
+        return items;
     }
 
     private static bool HasName(Dictionary<string, string?> data) => AuditFormat.NameFields.Any(field => data.GetValueOrDefault(field) is { Length: > 0 });

@@ -87,7 +87,6 @@ function options(row: LineRow): { value: string; label: string }[] {
           }))
   return [{ value: '', label: `Selecciona ${row.kind === 'cheese' ? 'el queso' : row.kind === 'animal' ? 'el animal' : 'la canal'}` }, ...list.filter((item) => !used.has(item.value))]
 }
-const withdrawn = computed(() => available.value.animals.filter((item) => item.meatAllowedFrom))
 
 function cheeseOf(row: LineRow) {
   return available.value.cheese.find((item) => `${item.source}:${item.sourceId}` === row.ref) ?? null
@@ -390,7 +389,7 @@ async function downloadNote(): Promise<void> {
         </div>
       </UiCard>
 
-      <UiCard title="Productos" :description="can('sales.cheese') && can('sales.livestock') ? 'Queso por kg o pieza; ganado en pie y canal por kilo.' : can('sales.cheese') ? 'Queso por kg o pieza.' : 'Ganado en pie y canal, por kilo.'">
+      <UiCard title="Productos" description="Queso por kg o pieza. El ganado en pie y la canal se tratan en persona: se anotan con «Dar de baja» → Vendido en el hato.">
         <p v-if="lines.length === 0" class="panel-muted">Agrega lo que se vende.</p>
         <div v-for="(row, index) in lines" :key="row.key" class="sl-line" :class="{ 'sl-line--pieces': row.kind === 'cheese' && unitOf(row) === 'kg' }">
           <UiField
@@ -427,10 +426,7 @@ async function downloadNote(): Promise<void> {
         </div>
         <div class="panel-actions">
           <UiButton v-if="can('sales.cheese')" variant="secondary" @click="addLine('cheese')">Agregar queso</UiButton>
-          <UiButton v-if="can('sales.livestock')" variant="secondary" @click="addLine('animal')">Agregar ganado en pie</UiButton>
-          <UiButton v-if="can('sales.livestock')" variant="secondary" @click="addLine('carcass')">Agregar canal</UiButton>
         </div>
-        <p v-if="withdrawn.length" class="panel-muted">Con retiro de carne, no se venden: {{ withdrawn.map((item) => `${item.visualTag} (hasta el ${formatDate(item.meatAllowedFrom)})`).join(', ') }}.</p>
         <p class="sl-total">Total <strong>{{ formatMoney(total) }}</strong></p>
       </UiCard>
 

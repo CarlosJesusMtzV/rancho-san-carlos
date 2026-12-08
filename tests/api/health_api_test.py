@@ -118,6 +118,8 @@ s, vis2 = call('POST', f'{H}/visits', {'visitDate': vd, 'vetName': 'MVZ Dos', 'a
 check(s == 201 and vis2['eventCount'] == 1, 'V2 visita con animal elegido', vis2)
 s, vis3 = call('POST', f'{H}/visits', {'visitDate': vd, 'vetName': 'MVZ Tres'})
 check(s == 201 and vis3['eventCount'] == 0, 'V3 visita sin atención sigue funcionando', vis3)
+s, vis7 = call('POST', f'{H}/visits', {'visitDate': iso(today - datetime.timedelta(days=4)), 'vetName': 'MVZ Uno', 'attention': {'lotId': lot['id'], 'eventType': 'checkup', 'diagnosis': 'Revisión de las chivas de ordeña'}})
+check(s == 201 and vis7['eventCount'] == 3 and vis7['animalCount'] == 3, 'V7 visita a toda una situación (lotId)', vis7)
 before = len(call('GET', f'{H}/visits')[1])
 s, b = call('POST', f'{H}/visits', {'visitDate': vd, 'vetName': 'MVZ Cuatro', 'attention': {'animalIds': [calf['id']], 'allActive': True, 'eventType': 'checkup'}})
 after = len(call('GET', f'{H}/visits')[1])

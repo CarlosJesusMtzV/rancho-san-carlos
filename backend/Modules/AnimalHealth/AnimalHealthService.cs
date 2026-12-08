@@ -180,7 +180,7 @@ public sealed partial class AnimalHealthService(TecNMDbContext db, ICurrentUser 
         {
             // La visita y lo que atendió se guardan juntos o nada.
             var events = await BuildEventsAsync(new CreateEventsRequest(
-                attention.AnimalIds, null, visit.VisitDate, attention.EventType, attention.Diagnosis, null,
+                attention.AnimalIds, attention.LotId, visit.VisitDate, attention.EventType, attention.Diagnosis, null,
                 attention.Treatments, attention.AllActive, attention.SpeciesId), visit.VisitDate, cancellationToken);
             foreach (var item in events)
             {

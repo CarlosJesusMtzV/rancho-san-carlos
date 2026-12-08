@@ -22,7 +22,7 @@ public static partial class AuditFormat
     /// <summary>Si el registro no tiene nombre propio, se describe con sus referencias (las dos primeras que tenga).</summary>
     public static readonly string[] DescribingReferences =
         ["product_id", "animal_id", "supply_id", "customer_id", "user_id", "role_id", "cheese_batch_id", "milk_lot_id", "slaughter_run_id",
-         "veterinarian_id", "web_order_id", "order_id", "employee_id"];
+         "veterinarian_id", "web_order_id", "order_id"];
 
     public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
     {

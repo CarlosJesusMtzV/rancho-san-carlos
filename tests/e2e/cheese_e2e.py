@@ -82,8 +82,11 @@ with sync_playwright() as p:
     # Historial
     pg.goto(f'{BASE}/panel/queseria/historial', wait_until='networkidle'); pg.wait_for_timeout(300)
     txt = pg.locator('main').inner_text()
-    check('9.5 kg de queso canasta de cabra, 14 piezas de queso panela artesanal' in txt and 'Quesos La Laguna' in txt and '$1,100.00' in txt and 'Mermas' not in txt, 'Historial con tandas y compras, sin mermas')
+    check('Queso Canasta de Cabra' in txt and '9.5 kg' in txt and '14 piezas' in txt and 'Mermas' not in txt, 'Historial: tandas con lo que salió de cada una, sin mermas')
     pg.screenshot(path=f'{OUT}/history.png', full_page=True)
+    pg.get_by_role('button', name=re.compile('Compras de asadero')).click(); pg.wait_for_timeout(200); txt = pg.locator('main').inner_text()
+    check('Quesos La Laguna' in txt and '$1,100.00' in txt, 'Historial: compras de asadero')
+    pg.get_by_role('button', name=re.compile(r'^Tandas')).click(); pg.wait_for_timeout(200)
     api(f"/sales/orders/{sale['id']}/cancel", {})
     pg.get_by_role('link', name=code).click(); pg.wait_for_timeout(500)
     pg.get_by_role('button', name='Eliminar').first.click(); pg.get_by_role('button', name='Eliminar tanda').click(); pg.wait_for_url(re.compile(r'/queseria(\?|$)')); pg.wait_for_timeout(400)

@@ -4,7 +4,7 @@
 
 Contrato del esquema PostgreSQL definido en [`database.sql`](../database.sql). Parte del diseño original `BDPRY.sql` (50 tablas, sintaxis de SQL Server exportada de un diagrama) y lo corrige para PostgreSQL (hoy 19) y las convenciones del template.
 
-- 52 tablas (51 del negocio y `audit_log`), 9 vistas y 64 triggers: 13 de reglas sanitarias, de quesería, de matanza y de ventas, y uno de bitácora por tabla (`tg_<tabla>_audit`), todo en `snake_case` e inglés.
+- 38 tablas (37 del negocio y `audit_log`), 8 vistas y 50 triggers: 13 de reglas sanitarias, de quesería, de matanza y de ventas, y uno de bitácora por tabla (`tg_<tabla>_audit`), todo en `snake_case` e inglés.
 - **Bitácora (`audit_log`, migración 18):** la función `fn_audit_log` guarda en cada alta, cambio y baja (también la baja lógica con `deleted_at`) la tabla, el id del registro, la acción (`insert`, `update`, `delete`, `restore`), quién (`SET app.user_id` o, si no, `created_by`/`updated_by`/`deleted_by`; al entrar, la propia cuenta), cuándo (`clock_timestamp()`) y los datos en JSON (en un cambio, solo las columnas que cambiaron). Nunca guarda `password_hash`. Es la única tabla sin columnas de auditoría propias y `user_id` es una llave lógica (sin FK) para que la bitácora nunca impida un cambio. Los catálogos iniciales se insertan antes de crear los triggers.
 - Solo ganado bovino y caprino; reglas de dominio en [`domain.spec.md`](domain.spec.md).
 - Se ejecuta al inicializar un volumen nuevo. No migra bases existentes.
@@ -52,8 +52,7 @@ Se conservan en todas las tablas, renombradas:
 | `TipoInsumo` | `supply_types` | `category` con valores controlados. Catálogo inicial: Medicamento, Vacuna, Desparasitante. |
 | `Insumo` | `supplies` | Agrega días de retiro sugeridos para leche y carne y `package_description` (envase). |
 | `InventarioInsumo` | `supply_movements`, `v_supply_stock` | Almacén por envase (migración 13): compra, sacar al lugar de trabajo, se acabó y ajustes; `v_supply_stock` da guardados y en uso. Un trigger impide sacar o terminar más de lo que hay. |
-| `Dieta` | `diets` |  |
-| `RegistroAlimentacion` | `feeding_records` |  |
+| `Dieta`, `RegistroAlimentacion` | — (eliminadas) | Se quitaron en la migración 20: la aplicación no registra alimentación. |
 | `EventoSanitario` | `health_events` | `event_type` con valores controlados (vacuna, desparasitación o baño, vitaminas, enfermedad, lesión, revisión, otro); `id_empleado_vet` se sustituye por la visita opcional `vet_visit_id`. |
 | — (nueva) | `veterinarians` | Veterinarios que visitan el rancho (nombre, teléfono, notas, activo); trae tres de ejemplo. |
 | — (nueva) | `vet_visits` | Visita del veterinario externo (`veterinarian_id`) con honorarios y costo de medicamentos. |
@@ -68,12 +67,7 @@ Se conservan en todas las tablas, renombradas:
 | — (nueva) | `weight_records` | Historial de pesajes en lugar de un solo peso. |
 | `ProcesoSacrificio` | `slaughter_runs`, `kid_slaughters` | Solo cabritos. La jornada guarda el día, el rastro o matancero externo y el pago; cada cabrito, su peso vivo y en canal. |
 | `Despiece` | — (eliminada) | La canal de cabrito se vende entera; los becerros, vivos. |
-| `Departamento` | `departments` |  |
-| `Puesto` | `positions` |  |
-| `Empleado` | `employees` |  |
-| `Nomina` | `payroll_payments` | Valida neto = bruto − deducciones. |
-| `Asistencia` | `attendance_records` |  |
-| `Capacitacion` | `training_records` |  |
+| `Departamento`, `Puesto`, `Empleado`, `Nomina`, `Asistencia`, `Capacitacion` | — (eliminadas) | Se quitaron en la migración 20 junto con `users.employee_id`: recursos humanos no forma parte del sistema. |
 | `TipoCliente` | `customer_types` |  |
 | `Cliente` | `customers` | RFC opcional (público en general). |
 | — (nueva) | `web_orders`, `web_order_items` | Pedidos de queso desde la página con folio `SC-AAMMDD-NNN`: recibido, con propuesta cuando no alcanza (`offered`; el resto puede ir en un complemento con folio `-R` y `parent_id`), confirmado (con fecha y costo de envío), concluido (se dejó aquí o se envió, con su venta en `orders`), rechazado o cancelado. |
@@ -82,12 +76,7 @@ Se conservan en todas las tablas, renombradas:
 | `Factura` | `invoices` | Opcional, una por pedido; folio fiscal único; valida total = subtotal + impuestos. Sin estado de pago. |
 | `Pago` | `payments` | Del pedido, no de la factura: se cobra completo al entregar; uno vigente por pedido. |
 | `Proveedor` | `suppliers` |  |
-| `OrdenCompra` | `purchase_orders` | `total_orden` se calcula en `v_purchase_order_totals`. |
-| `DetalleOrdenCompra` | `purchase_order_items` |  |
-| `CentroCosto` | `cost_centers` |  |
-| `Transaccion` | `transactions` |  |
-| `Gasto` | `expenses` |  |
-| `CuentaBancaria` | `bank_accounts` | Guarda alias y últimos 4 dígitos, no el número completo. |
+| `OrdenCompra`, `DetalleOrdenCompra`, `CentroCosto`, `Transaccion`, `Gasto`, `CuentaBancaria` | — (eliminadas) | Se quitaron en la migración 20 con la vista `v_purchase_order_totals`: compras de insumos y finanzas no forman parte del sistema. |
 | `Usuario` | `users`, `roles`, `user_roles` | Solo se guarda el hash de la contraseña. Una cuenta tiene uno o varios roles por negocio (general, ganadería, quesería); los permisos de cada rol se definen en el backend. Lleva contraseña temporal, intentos fallidos y bloqueo. |
 
 ## Vistas
@@ -104,7 +93,6 @@ El backend no escribe SQL crudo; mapea estas vistas como entidades sin llave en 
 | `v_cheese_batch_traceability` | Trazabilidad pública de una tanda de queso hasta su leche, por presentación: ordeñas propias (códigos, cabras) y litros propios y comprados |
 | `v_cheese_stock` | Existencia por presentación de tanda o compra: entró, mermas, vendido (pedidos confirmados o entregados) y disponible |
 | `v_order_totals` | Total y renglones por pedido |
-| `v_purchase_order_totals` | Total y renglones por orden de compra |
 
 ## Triggers
 
@@ -173,7 +161,7 @@ Mapeadas: `species`, `breeds`, `animal_lots`, `animals`, `weight_records` y la v
 Verificado en PostgreSQL 16 local el 2026-11-10 y en Docker con PostgreSQL 19 el 2026-12-06 (paso desde 15, réplica, respaldos y restauración):
 
 1. El script completo corre en una transacción sin errores.
-2. 52 tablas, 9 vistas, 64 triggers, 0 identificadores con mayúsculas.
+2. 38 tablas, 8 vistas, 50 triggers, 0 identificadores con mayúsculas.
 3. Ordeña de cabra aceptada; ordeña de bovino, de macho o de cabra con retiro rechazada; aceptada al terminar el retiro.
 4. Matanza de bovino, de cabrito con retiro o con canal mayor que el peso vivo rechazada; aceptada tras el retiro.
 5. Raza o lote de otra especie y tercera especie rechazados.

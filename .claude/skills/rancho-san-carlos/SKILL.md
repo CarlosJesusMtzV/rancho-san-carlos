@@ -47,4 +47,4 @@ Si una petición contradice estas reglas, detenerse y preguntar: es una decisió
 
 ## Orden sugerido de módulos
 
-Hato → Sanidad → Reproducción → Ordeña → Quesería → Matanza de cabritos → Ventas. El resto (RH, compras, finanzas, equipo) ya tiene tablas pero va después.
+Hato → Sanidad → Reproducción → Ordeña → Quesería → Matanza de cabritos → Ventas. Recursos humanos, órdenes de compra, finanzas y alimentación no forman parte del sistema: sus tablas se quitaron en la migración 20.

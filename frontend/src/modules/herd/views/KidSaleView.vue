@@ -48,12 +48,11 @@ onMounted(load)
   <UiBasePage
     fluid
     title="Cabritos para venta"
-    :description="`Cabritos machos activos de menos de 6 meses, sin vender. Están listos con ${targetDays} días de pura leche o ${targetKg} kg (lo normal es de 8 a 10 kg). Las hembras se quedan en el hato.`"
+    :description="`Cabritos machos activos de menos de 6 meses, sin vender. Están listos con ${targetDays} días de pura leche o ${targetKg} kg (lo normal es de 8 a 10 kg). Las hembras se quedan en el hato. La venta se trata en persona y se anota con «Dar de baja» → Vendido en la ficha del cabrito.`"
   >
     <template #actions>
       <div class="panel-toolbar">
         <RouterLink class="btn secondary" :to="{ name: 'herd' }">Volver al hato</RouterLink>
-        <RouterLink v-if="can('sales.livestock')" class="btn" to="/panel/ventas/nueva">Nueva venta</RouterLink>
       </div>
     </template>
 

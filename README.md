@@ -68,7 +68,7 @@ El script guarda puertos y contraseña PostgreSQL en `.env`. `--project-name tec
 
 ## Base de datos de cada microservicio
 
-El setup carga PostgreSQL desde **[`database.sql`](database.sql) en la raíz**, mediante el inicializador de la imagen PostgreSQL. En este proyecto el archivo crea 52 tablas (51 del negocio y la bitácora `audit_log`), 9 vistas, 64 triggers (13 de reglas del negocio y uno de bitácora por tabla) y catálogos iniciales del rancho ([spec](specs/database.spec.md)). Usa PostgreSQL 19 con una réplica de solo lectura para los reportes.
+El setup carga PostgreSQL desde **[`database.sql`](database.sql) en la raíz**, mediante el inicializador de la imagen PostgreSQL. En este proyecto el archivo crea 38 tablas (37 del negocio y la bitácora `audit_log`), 8 vistas, 50 triggers (13 de reglas del negocio y uno de bitácora por tabla) y catálogos iniciales del rancho ([spec](specs/database.spec.md)). Usa PostgreSQL 19 con una réplica de solo lectura para los reportes.
 
 El backend incluye un DbContext todavía sin entidades; se mapean conforme se construye cada módulo.
 

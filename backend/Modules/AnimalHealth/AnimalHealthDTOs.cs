@@ -82,14 +82,18 @@ public sealed record MedicationInput(
     short? DefaultMeatWithdrawalDays,
     string? PackageDescription = null);
 
-/// <summary>Lo que el veterinario hizo en la visita: a quién (elegidos o todos los activos) y qué aplicó.</summary>
+/// <summary>
+/// Lo que el veterinario hizo en la visita: a quién (animales elegidos, todos los activos de una situación con LotId
+/// o todos los activos) y qué aplicó.
+/// </summary>
 public sealed record VisitAttentionInput(
     IReadOnlyList<int>? AnimalIds,
     bool? AllActive,
     short? SpeciesId,
     string? EventType,
     string? Diagnosis,
-    IReadOnlyList<TreatmentInput>? Treatments);
+    IReadOnlyList<TreatmentInput>? Treatments,
+    int? LotId = null);
 
 /// <summary>Quién vino: VeterinarianId de la lista, o VetName («Otro») que se busca por nombre o se agrega a la lista.</summary>
 public sealed record VetVisitInput(

@@ -60,18 +60,16 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{OUT}/sale-form.png', full_page=True)
     pg.get_by_role('button', name='Registrar venta').click(); pg.wait_for_url(re.compile(r'/ventas(\?|$)')); pg.wait_for_timeout(500)
     check(pg.get_by_text('Venta registrada y cobrada: $900.00. Pedido 1, Restaurante El Mezquite.').is_visible(), 'Venta registrada con aviso')
-    # Encargo de becerro y canal
+    # Ganado en pie y canal ya no se capturan en «Nueva venta» (se tratan en persona); un encargo viejo de ganado se sigue viendo y entregando
     pg.get_by_role('link', name='Nueva venta').first.click(); pg.wait_for_url(re.compile('ventas/nueva')); pg.wait_for_timeout(500)
-    pg.get_by_role('button', name='Nuevo cliente').click(); pg.get_by_label('Nombre o razón social *').fill('Ganadera Los Nogales')
-    pg.get_by_label('Tipo *').select_option(label='Comprador de ganado'); pg.get_by_role('button', name='Agregar cliente').click(); pg.wait_for_timeout(400)
-    pg.get_by_label('Encargo (se entrega y cobra después)').check(); pg.get_by_label('Entrega estimada').fill((today + datetime.timedelta(days=1)).isoformat())
-    pg.get_by_role('button', name='Agregar ganado en pie').click(); pick(pg.get_by_label('Ganado en pie (renglón 1) *'), 'BEC-1')
-    check(pg.get_by_label('Kg en pie (renglón 1) *').get_attribute('placeholder') == 'Último: 150', 'Último peso como referencia')
-    pg.get_by_label('Kg en pie (renglón 1) *').fill('152'); pg.get_by_label('Precio por kg (renglón 1) *').fill('55')
-    pg.get_by_role('button', name='Agregar canal').click(); pick(pg.get_by_label('Cabrito en canal (renglón 2) *'), 'KID-2'); pg.get_by_label('Precio por kg (renglón 2) *').fill('160')
-    check('$8,360.00' in main() and '$1,664.00' in main() and '$10,024.00' in pg.locator('.sl-total').inner_text(), 'Ganado y canal por kilo con importes')
-    pg.get_by_role('button', name='Registrar encargo').click(); pg.wait_for_url(re.compile(r'/ventas(\?|$)')); pg.wait_for_timeout(500)
-    check(pg.get_by_text('Encargo registrado: $10,024.00').is_visible(), 'Encargo registrado')
+    check(pg.get_by_role('button', name='Agregar queso').is_visible() and pg.get_by_role('button', name='Agregar ganado en pie').count() == 0
+          and pg.get_by_role('button', name='Agregar canal').count() == 0 and 'se tratan en persona' in main(), 'Nueva venta: solo queso')
+    types = {t['name']: t['id'] for t in api('/sales/catalog')['customerTypes']}
+    buyer = api('/sales/customers', {'name': 'Ganadera Los Nogales', 'customerTypeId': types['Comprador de ganado']})
+    kid = next(c for c in api('/sales/available')['carcasses'] if c['visualTag'] == 'KID-2')
+    api('/sales/orders', {'customerId': buyer['id'], 'orderDate': today.isoformat(), 'estimatedDeliveryDate': (today + datetime.timedelta(days=1)).isoformat(),
+                          'items': [{'kind': 'animal', 'sourceId': A['BEC-1'], 'quantity': 152, 'unitPrice': 55}, {'kind': 'carcass', 'sourceId': kid['slaughterId'], 'quantity': 10.4, 'unitPrice': 160}]})
+    pg.goto(f'{BASE}/panel/ventas', wait_until='networkidle'); pg.wait_for_timeout(500)
     m = pg.locator('.panel-metrics').inner_text()
     check('$900.00' in m and re.search(r'Encargos pendientes\s+1', m) is not None, f'Métricas: {m!r}')
     pg.get_by_role('button', name='Encargos').click(); pg.wait_for_timeout(100)
@@ -109,7 +107,7 @@ with sync_playwright() as p:
         for u in ['/panel/ventas', '/panel/ventas/nueva', '/panel/ventas/2', '/panel/ventas/clientes']:
             p2.goto(BASE + u, wait_until='networkidle'); p2.wait_for_timeout(200)
             if u.endswith('nueva'):
-                p2.get_by_role('button', name='Agregar queso').click(); p2.get_by_role('button', name='Agregar canal').click(); p2.wait_for_timeout(100)
+                p2.get_by_role('button', name='Agregar queso').click(); p2.get_by_role('button', name='Agregar queso').click(); p2.wait_for_timeout(100)
             ov = p2.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
             check(ov == 0, f'{name} {u}: sin desbordamiento ({ov}px)')
             p2.screenshot(path=f"{OUT}/{name}-{u.strip('/').replace('/', '_')}.png", full_page=True)

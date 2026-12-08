@@ -26,6 +26,9 @@ export type AuditAction = 'insert' | 'update' | 'delete' | 'restore'
 
 export interface AuditChange {
   field: string
+  /** Nombre del campo en español. */
+  label: string
+  /** Valores ya formateados: unidad, fecha legible o el nombre del registro al que apunta. */
   before: string | null
   after: string | null
 }
@@ -36,6 +39,10 @@ export interface AuditItem {
   table: string
   tableLabel: string
   recordId: number | null
+  /** Nombre del registro (arete, folio, producto…) o sus referencias principales. */
+  description: string | null
+  /** Frase para movimientos de la cuenta (entrar, contraseña equivocada); entonces no trae campos. */
+  summary: string | null
   action: AuditAction
   userId: number | null
   userName: string
@@ -57,5 +64,7 @@ export interface AuditFilter {
   recordId?: number
   from?: string
   to?: string
+  /** Incluir las entradas al sistema (por omisión se ocultan). */
+  logins?: boolean
   page?: number
 }

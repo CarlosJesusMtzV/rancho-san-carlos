@@ -5,11 +5,11 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { getApiErrorMessage } from '../../../shared/api/errors'
 import { can } from '../../../shared/auth/session'
 import { UiAlert, UiBasePage, UiButton, UiCard, UiDialog, UiField, UiLoadError, UiTable, UiToast } from '../../../shared/components'
-import { addWeight, deleteWeight, getAnimal, registerExit } from '../api/herdApi'
+import { addWeight, deleteWeight, getAnimal, getAnimalAttendance, registerExit } from '../api/herdApi'
 import LifecycleBadge from '../components/LifecycleBadge.vue'
 import SpeciesTag from '../components/SpeciesTag.vue'
 import { exitOptions, formatAge, formatDate, formatKg, lifecycleLabels, originLabels, sexLabels, stageLabel, todayIso } from '../data/labels'
-import type { AnimalDetail, ManualExitStatus, WeightItem } from '../types/herd'
+import type { AnimalAttendanceItem, AnimalDetail, ManualExitStatus, WeightItem } from '../types/herd'
 
 const route = useRoute()
 const router = useRouter()
@@ -38,10 +38,16 @@ const weightColumns = [
   { key: 'id' as const, label: 'Acciones' },
 ]
 
+// Asistencia (solo bovinos): los últimos pases de lista, del más viejo al más reciente para leerse de izquierda a derecha.
+const attendance = ref<AnimalAttendanceItem[]>([])
+const attendanceShown = computed(() => [...attendance.value].reverse())
+const attendancePresent = computed(() => attendance.value.filter((item) => item.present).length)
+
 async function load(): Promise<void> {
   loadError.value = ''
   try {
     animal.value = await getAnimal(id.value)
+    attendance.value = animal.value.speciesId === 1 ? await getAnimalAttendance(id.value) : []
   } catch (cause) {
     loadError.value = getApiErrorMessage(cause)
   }
@@ -187,6 +193,22 @@ onMounted(async () => {
         <p v-if="animal.geneticsNotes" class="ui-text">{{ animal.geneticsNotes }}</p>
       </UiCard>
 
+      <UiCard
+        v-if="animal.speciesId === 1"
+        title="Asistencia"
+        :description="attendance.length ? `Vino a ${attendancePresent} de sus últimos ${attendance.length} pases de lista` : 'Todavía no aparece en ningún pase de lista'"
+      >
+        <ol v-if="attendance.length" class="ad-attendance" aria-label="Últimos pases de lista">
+          <li v-for="item in attendanceShown" :key="item.checkId" :class="item.present ? 'is-yes' : 'is-no'">
+            <RouterLink :to="{ name: 'herd-attendance-check', params: { id: item.checkId } }" :title="`${formatDate(item.checkDate)}: ${item.present ? 'vino' : 'faltó'}`">
+              <span class="ad-dot" aria-hidden="true" />
+              <span class="ad-day">{{ formatDate(item.checkDate).slice(0, 5) }}</span>
+              <span class="visually-hidden">{{ item.present ? 'vino' : 'faltó' }}</span>
+            </RouterLink>
+          </li>
+        </ol>
+      </UiCard>
+
       <UiCard title="Pesajes" :description="`${animal.weights.length} registro${animal.weights.length === 1 ? '' : 's'}`">
         <form v-if="isActive && can('herd.write')" class="panel-filters" novalidate @submit.prevent="saveWeight">
           <UiField v-model="weightForm.weighedOn" label="Fecha *" type="date" :max="today" :min="animal.birthDate ?? undefined" required />
@@ -232,3 +254,11 @@ onMounted(async () => {
     <UiToast ref="toast" />
   </UiBasePage>
 </template>
+
+<style scoped>
+.ad-attendance { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.ad-attendance a { display: grid; justify-items: center; gap: 4px; text-decoration: none; color: var(--color-text-secondary); font-size: 0.78rem; }
+.ad-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--color-success); background: var(--color-success); }
+.is-no .ad-dot { background: transparent; border-color: var(--color-danger); }
+.is-no .ad-day { color: var(--color-danger-text); font-weight: 600; }
+</style>

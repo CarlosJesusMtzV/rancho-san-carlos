@@ -21,13 +21,14 @@ public static partial class AuditFormat
 
     /// <summary>Si el registro no tiene nombre propio, se describe con sus referencias (las dos primeras que tenga).</summary>
     public static readonly string[] DescribingReferences =
-        ["product_id", "animal_id", "supply_id", "customer_id", "user_id", "role_id", "cheese_batch_id", "milk_lot_id", "slaughter_run_id",
+        ["animal_id", "attendance_check_id", "product_id", "supply_id", "customer_id", "user_id", "role_id", "cheese_batch_id", "milk_lot_id", "slaughter_run_id",
          "veterinarian_id", "web_order_id", "order_id"];
 
     public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
     {
         ["account_last4"] = "Últimos 4 dígitos", ["active"] = "Activo", ["active_ingredient"] = "Ingrediente activo", ["address"] = "Dirección",
         ["adjustment_date"] = "Fecha del ajuste", ["alias"] = "Alias", ["amount"] = "Monto", ["animal_id"] = "Animal",
+        ["attendance_check_id"] = "Pase de lista", ["check_date"] = "Fecha", ["feed"] = "Alimento", ["present"] = "Vino",
         ["available_quantity"] = "Disponible", ["bank_account_id"] = "Cuenta bancaria", ["bank_name"] = "Banco", ["base_salary"] = "Sueldo base",
         ["birth_date"] = "Fecha de nacimiento", ["birth_event_id"] = "Parto", ["birth_weight_kg"] = "Peso al nacer", ["breed_id"] = "Raza",
         ["carcass_weight_kg"] = "Peso en canal", ["category"] = "Categoría", ["check_in_at"] = "Entrada", ["check_out_at"] = "Salida",

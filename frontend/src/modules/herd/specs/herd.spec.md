@@ -11,6 +11,9 @@ Pantallas del módulo Hato dentro de `MainLayout`, como rutas hijas de `/panel`.
 | `/panel/hato/:id` | `AnimalDetailView` | Ficha, pesajes y salida del hato |
 | `/panel/hato/:id/editar` | `AnimalFormView` | Edición |
 | `/panel/hato/catalogos` | `HerdCatalogView` | Razas y situaciones |
+| `/panel/hato/asistencia` | `AttendanceListView` | Asistencia de bovinos: último pase de lista, faltantes (los de 2 o más faltas seguidas en rojo) y pases de lista paginados |
+| `/panel/hato/asistencia/nueva` | `AttendanceFormView` | Pasar lista: fecha, alimento, notas y cada bovino activo «Vino» o «Faltó» (todos empiezan en «Vino»); buscar, ver solo los que faltaron y marcar todos |
+| `/panel/hato/asistencia/:id` | `AttendanceFormView` | El pase de lista guardado, para corregirlo o eliminarlo (`herd.delete`) |
 | `/panel/hato/becerros` | `CalfSaleView` | Becerros rumbo a la venta |
 | `/panel/hato/cabritos` | `KidSaleView` | Cabritos machos rumbo a la venta en pie: edad en días, peso (último pesaje o al nacer), raza, madre y retiro; «Listo para venta» a los 40 días u 8 kg, si no «Faltan N días». Las hembras no aparecen |
 
@@ -54,3 +57,6 @@ Pantallas del módulo Hato dentro de `MainLayout`, como rutas hijas de `/panel`.
 ## Paginado
 
 La lista de animales muestra 15 por página.
+
+
+La ficha de un bovino muestra su asistencia: un punto por cada uno de sus últimos 12 pases de lista (lleno si vino, vacío si faltó).

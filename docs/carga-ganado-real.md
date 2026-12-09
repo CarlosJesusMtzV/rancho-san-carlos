@@ -21,7 +21,7 @@ De las hojas «Base De Datos S.C.» y «BAJAS S.C.». Bovinos:
 | Baja por muerte | Muerto, con su fecha de baja |
 | Baja por venta o exportación | Vendido, con su fecha de baja |
 | Baja «Perdida» | Muerto; las señas dicen «Se extravió» |
-| Inactivo sin fila en BAJAS | Vendido con fecha del corte (3-nov-2026); las señas dicen que es aproximada |
+| Inactivo sin fila en BAJAS | Vendido con la fecha del corte (`--corte`, hoy 8-dic-2026); las señas dicen que es aproximada |
 
 Cabras (22: 21 activas y El Melón de baja):
 
@@ -34,7 +34,9 @@ Cabras (22: 21 activas y El Melón de baja):
 | «Lechera» | Etapa «En ordeña»; las demás adultas, «Seca» |
 | «Compró» o «Llegó de» | Origen comprado |
 
-Partos: por cada cría ligada a su madre y con fecha de nacimiento se registra un parto (gemelos de la misma madre y fecha en uno solo), sin padre. Hoy son 103: 101 de vacas y 2 de cabras.
+Partos: por cada cría ligada a su madre y con fecha de nacimiento se registra un parto (gemelos de la misma madre y fecha en uno solo), sin padre.
+
+Con el Excel del 8-dic-2026: 172 bovinos (69 activos, 84 vendidos, 19 muertos; 21 con arete provisional; 105 crías ligadas a 51 madres) y 22 cabras (21 activas), con 107 partos (2 de cabras). Los 2 equinos no se cargan (el sistema solo maneja bovinos y caprinos) y se omite un becerro sin sexo registrado (#147).
 
 **Ordeña:** el sistema solo deja ordeñar cabras con un parto registrado. De las cabras reales solo La Bragada y La Alpina Mocha tienen uno; para ordeñar a las demás, registra su último parto en **Reproducción → Registrar parto**.
 
@@ -46,12 +48,16 @@ Solo hace falta si cambia el Excel. Requiere Python 3 y `openpyxl`:
 
 ```bash
 pip install openpyxl
-python scripts/importar_ganado.py "ruta/B.D.D San Carlos.xlsx" datos-privados/ganado-real.sql
+python scripts/importar_ganado.py "ruta/B.D.D San Carlos.xlsx" datos-privados/ganado-real.sql --corte 2026-12-08
 ```
 
 El script imprime un resumen (cuántos activos, vendidos, muertos, aretes provisionales y madres ligadas).
 
+`--corte` es la fecha del Excel (la que trae arriba a la derecha); por omisión, hoy.
+
 ## Cargarlo
+
+Para empezar de cero (borrar los datos de prueba y cargar el ganado) usa `./scripts/vaciar-datos.sh --con-ganado`; ver [vaciar-datos.md](vaciar-datos.md). Para cargarlo sobre una base sin animales:
 
 Requiere la base con las migraciones hasta la 11 (o una base nueva creada con `database.sql`). Con Docker en marcha, desde la raíz del proyecto:
 

@@ -4,7 +4,7 @@
 
 Contrato del esquema PostgreSQL definido en [`database.sql`](../database.sql). Parte del diseño original `BDPRY.sql` (50 tablas, sintaxis de SQL Server exportada de un diagrama) y lo corrige para PostgreSQL (hoy 19) y las convenciones del template.
 
-- 38 tablas (37 del negocio y `audit_log`), 8 vistas y 50 triggers: 13 de reglas sanitarias, de quesería, de matanza y de ventas, y uno de bitácora por tabla (`tg_<tabla>_audit`), todo en `snake_case` e inglés.
+- 40 tablas (39 del negocio y `audit_log`), 8 vistas y 52 triggers: 13 de reglas sanitarias, de quesería, de matanza y de ventas, y uno de bitácora por tabla (`tg_<tabla>_audit`), todo en `snake_case` e inglés.
 - **Bitácora (`audit_log`, migración 18):** la función `fn_audit_log` guarda en cada alta, cambio y baja (también la baja lógica con `deleted_at`) la tabla, el id del registro, la acción (`insert`, `update`, `delete`, `restore`), quién (`SET app.user_id` o, si no, `created_by`/`updated_by`/`deleted_by`; al entrar, la propia cuenta), cuándo (`clock_timestamp()`) y los datos en JSON (en un cambio, solo las columnas que cambiaron). Nunca guarda `password_hash`. Es la única tabla sin columnas de auditoría propias y `user_id` es una llave lógica (sin FK) para que la bitácora nunca impida un cambio. Los catálogos iniciales se insertan antes de crear los triggers.
 - Solo ganado bovino y caprino; reglas de dominio en [`domain.spec.md`](domain.spec.md).
 - Se ejecuta al inicializar un volumen nuevo. No migra bases existentes.
@@ -52,6 +52,8 @@ Se conservan en todas las tablas, renombradas:
 | `TipoInsumo` | `supply_types` | `category` con valores controlados. Catálogo inicial: Medicamento, Vacuna, Desparasitante. |
 | `Insumo` | `supplies` | Agrega días de retiro sugeridos para leche y carne y `package_description` (envase). |
 | `InventarioInsumo` | `supply_movements`, `v_supply_stock` | Almacén por envase (migración 13): compra, sacar al lugar de trabajo, se acabó y ajustes; `v_supply_stock` da guardados y en uso. Un trigger impide sacar o terminar más de lo que hay. |
+| `PaseDeLista` | `attendance_checks` | Uno por día (índice único parcial sobre `check_date` sin baja). Qué alimento se echó. |
+| `AsistenciaBovino` | `attendance_entries` | Vino o faltó; `species_id` fijo en 1 y llave `(animal_id, species_id)`: solo bovinos. Migración 21. |
 | `Dieta`, `RegistroAlimentacion` | — (eliminadas) | Se quitaron en la migración 20: la aplicación no registra alimentación. |
 | `EventoSanitario` | `health_events` | `event_type` con valores controlados (vacuna, desparasitación o baño, vitaminas, enfermedad, lesión, revisión, otro); `id_empleado_vet` se sustituye por la visita opcional `vet_visit_id`. |
 | — (nueva) | `veterinarians` | Veterinarios que visitan el rancho (nombre, teléfono, notas, activo); trae tres de ejemplo. |
@@ -161,7 +163,7 @@ Mapeadas: `species`, `breeds`, `animal_lots`, `animals`, `weight_records` y la v
 Verificado en PostgreSQL 16 local el 2026-11-10 y en Docker con PostgreSQL 19 el 2026-12-06 (paso desde 15, réplica, respaldos y restauración):
 
 1. El script completo corre en una transacción sin errores.
-2. 38 tablas, 8 vistas, 50 triggers, 0 identificadores con mayúsculas.
+2. 40 tablas, 8 vistas, 52 triggers, 0 identificadores con mayúsculas.
 3. Ordeña de cabra aceptada; ordeña de bovino, de macho o de cabra con retiro rechazada; aceptada al terminar el retiro.
 4. Matanza de bovino, de cabrito con retiro o con canal mayor que el peso vivo rechazada; aceptada tras el retiro.
 5. Raza o lote de otra especie y tercera especie rechazados.

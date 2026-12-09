@@ -15,14 +15,14 @@ correr() {
     [[ "$resultado" == "FALLAS: 0" ]] || fallas=$((fallas + 1))
 }
 
-for prueba in access cheese sales slaughter milking repro herd kids_filters weborders; do
+for prueba in access cheese sales slaughter milking repro herd kids_filters weborders attendance; do
     correr "prueba_$prueba" "$DIR/api/${prueba}_api_test.py" "prueba_$prueba"
 done
 correr sanidad "$DIR/api/health_api_test.py"
 
 if [ "${1:-}" = "--navegador" ]; then
     mkdir -p "$DIR/capturas"
-    for prueba in access cheese sales milking slaughter weborders realtime; do
+    for prueba in access cheese sales milking slaughter weborders realtime attendance; do
         correr "nav_$prueba" "$DIR/e2e/${prueba}_e2e.py" "$DIR/capturas"
     done
     # Sanidad en el navegador usa los animales que deja la prueba de API del hato.

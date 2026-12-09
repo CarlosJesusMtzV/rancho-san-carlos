@@ -13,6 +13,11 @@ import type {
   ManualExitStatus,
   SpeciesId,
   WeightItem,
+  AnimalAttendanceItem,
+  AttendanceDetail,
+  AttendancePage,
+  MissingAnimal,
+  SaveAttendanceInput,
 } from '../types/herd'
 
 const base = '/herd'
@@ -64,4 +69,33 @@ export async function getKidSaleCandidates(): Promise<KidSaleCandidate[]> {
 
 export async function getCalfSaleCandidates(): Promise<CalfSaleCandidate[]> {
   return (await http.get<CalfSaleCandidate[]>(`${base}/calf-sale-candidates`)).data
+}
+
+// ------------------------------------------------------------------ Asistencia (solo bovinos)
+export async function listAttendance(page = 1): Promise<AttendancePage> {
+  return (await http.get<AttendancePage>('/herd/attendance', { params: { page } })).data
+}
+
+export async function getAttendance(id: number): Promise<AttendanceDetail> {
+  return (await http.get<AttendanceDetail>(`/herd/attendance/${id}`)).data
+}
+
+export async function listMissing(): Promise<MissingAnimal[]> {
+  return (await http.get<MissingAnimal[]>('/herd/attendance/missing')).data
+}
+
+export async function createAttendance(input: SaveAttendanceInput): Promise<AttendanceDetail> {
+  return (await http.post<AttendanceDetail>('/herd/attendance', input)).data
+}
+
+export async function updateAttendance(id: number, input: SaveAttendanceInput): Promise<AttendanceDetail> {
+  return (await http.put<AttendanceDetail>(`/herd/attendance/${id}`, input)).data
+}
+
+export async function deleteAttendance(id: number): Promise<void> {
+  await http.delete(`/herd/attendance/${id}`)
+}
+
+export async function getAnimalAttendance(id: number): Promise<AnimalAttendanceItem[]> {
+  return (await http.get<AnimalAttendanceItem[]>(`/herd/animals/${id}/attendance`)).data
 }

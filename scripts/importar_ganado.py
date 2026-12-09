@@ -33,7 +33,7 @@ except ImportError:  # pragma: no cover - mensaje para quien lo ejecuta
 
 BASE_SHEET = 'Base De Datos S.C.'
 BAJAS_SHEET = 'BAJAS S.C.'
-CUTOFF = dt.date(2026, 11, 3)  # fecha del corte del Excel; se usa para bajas sin fecha
+CUTOFF = dt.date.today()  # fecha del corte del Excel (--corte); se usa para bajas sin fecha
 GOAT_BREEDS = {
     'SAANEN': 'Saanen', 'TOGGENBURG': 'Toggenburg', 'ALPINA': 'Alpina', 'ALPINA FRANCES': 'Alpina',
     'ALPINA AMERICA': 'Alpina', 'BOER': 'Boer', 'NUBIA': 'Nubia', 'GRANADINA': 'Granadina', 'CRIOLLO': 'Criolla',
@@ -455,8 +455,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('excel', help='Ruta al Excel del rancho (.xlsx)')
     parser.add_argument('salida', help='Archivo .sql a generar (dentro de datos-privados/)')
+    parser.add_argument('--corte', help='Fecha del corte del Excel (AAAA-MM-DD); por omisión, hoy. Es la fecha de baja '
+                                        'de los inactivos sin fila en BAJAS y la que se usa para calcular edades.')
     args = parser.parse_args()
-    animals, report = build(args.excel, dt.date.today())
+    global CUTOFF
+    if args.corte:
+        CUTOFF = dt.date.fromisoformat(args.corte)
+    animals, report = build(args.excel, CUTOFF)
     write_sql(animals, args.salida, args.excel)
     births = births_of(animals)
     report.append(f'Partos a registrar: {len(births)} ({sum(b[0].startswith("SA-C") for b in births)} de cabras), '

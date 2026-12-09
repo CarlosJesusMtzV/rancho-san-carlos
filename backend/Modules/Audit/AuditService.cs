@@ -21,7 +21,7 @@ public sealed class AuditService([FromKeyedServices(TecNMDbContext.ReadOnlyKey)]
     {
         ["users"] = "Usuarios", ["roles"] = "Roles", ["user_roles"] = "Roles de usuario",
         ["species"] = "Especies", ["breeds"] = "Razas", ["animal_lots"] = "Situaciones de manejo", ["animals"] = "Animales",
-        ["weight_records"] = "Pesajes", ["supply_types"] = "Tipos de insumo", ["supplies"] = "Insumos", ["supply_movements"] = "Almacén de medicamentos",
+        ["attendance_checks"] = "Pases de lista", ["attendance_entries"] = "Asistencia de bovinos", ["weight_records"] = "Pesajes", ["supply_types"] = "Tipos de insumo", ["supplies"] = "Insumos", ["supply_movements"] = "Almacén de medicamentos",
         ["birth_events"] = "Partos",
         ["veterinarians"] = "Veterinarios", ["vet_visits"] = "Visitas del veterinario", ["health_events"] = "Eventos de sanidad", ["treatments"] = "Tratamientos",
         ["slaughter_runs"] = "Jornadas de matanza", ["kid_slaughters"] = "Cabritos sacrificados",
@@ -231,7 +231,7 @@ public sealed class AuditService([FromKeyedServices(TecNMDbContext.ReadOnlyKey)]
         "milk_lots" => "milk_lot", "milk_purchases" => "milk_purchase", "slaughter_runs" => "slaughter_run", "web_orders" => "web_order",
         "roles" => "role", "breeds" => "breed", "animal_lots" => "lot", "species" => "species", "customer_types" => "customer_type",
         "product_types" => "product_type", "supply_types" => "supply_type", "vet_visits" => "vet_visit", "cheese_batch_outputs" => "cheese_batch_output",
-        "kid_slaughters" => "kid_slaughter",
+        "kid_slaughters" => "kid_slaughter", "attendance_checks" => "attendance_check",
         _ => null,
     };
 
@@ -272,7 +272,7 @@ public sealed class AuditService([FromKeyedServices(TecNMDbContext.ReadOnlyKey)]
         "product_id" or "customer_id" or "species_id" or "breed_id" or "lot_id" or "supplier_id" or "supply_id" or "veterinarian_id"
             or "cheese_batch_id" or "cheese_batch_output_id" or "cheese_purchase_id" or "milk_lot_id" or "milk_purchase_id" or "slaughter_run_id"
             or "kid_slaughter_id" or "web_order_id" or "role_id" or "user_id" or "customer_type_id" or "product_type_id" or "supply_type_id"
-            or "vet_visit_id" => field[..^3],
+            or "vet_visit_id" or "attendance_check_id" => field[..^3],
         _ => null,
     };
 
@@ -320,6 +320,8 @@ public sealed class AuditService([FromKeyedServices(TecNMDbContext.ReadOnlyKey)]
                 "customer_type" => await db.CustomerTypes.IgnoreQueryFilters().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, token),
                 "product_type" => await db.ProductTypes.IgnoreQueryFilters().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, token),
                 "supply_type" => await db.SupplyTypes.IgnoreQueryFilters().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, token),
+                "attendance_check" => (await db.AttendanceChecks.IgnoreQueryFilters().Where(x => ids.Contains(x.Id)).Select(x => new { x.Id, x.CheckDate }).ToListAsync(token))
+                    .ToDictionary(x => x.Id, x => "Pase de lista del " + AuditFormat.Day(x.CheckDate)),
                 "vet_visit" => (await db.VetVisits.IgnoreQueryFilters().Where(x => ids.Contains(x.Id)).Select(x => new { x.Id, x.VisitDate }).ToListAsync(token))
                     .ToDictionary(x => x.Id, x => "Visita del " + AuditFormat.Day(x.VisitDate)),
                 _ => [],

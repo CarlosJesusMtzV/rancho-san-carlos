@@ -27,6 +27,7 @@ export const sidebarNavigation: NavigationItem[] = [
     label: 'Hato',
     children: [
       { label: 'Animales', to: '/panel/hato' },
+      { label: 'Asistencia', to: '/panel/hato/asistencia' },
       { label: 'Becerros para venta', to: '/panel/hato/becerros' },
       { label: 'Cabritos para venta', to: '/panel/hato/cabritos' },
       { label: 'Razas y situaciones', to: '/panel/hato/catalogos' },

@@ -144,3 +144,56 @@ export interface KidSaleCandidate {
   meatAllowedFrom: string | null
   reachedSaleTarget: boolean
 }
+
+// ------------------------------------------------------------------ Asistencia (solo bovinos)
+export interface AttendanceSummary {
+  id: number
+  checkDate: string
+  feed: string | null
+  notes: string | null
+  present: number
+  absent: number
+}
+
+export interface AttendancePage {
+  total: number
+  page: number
+  pageSize: number
+  items: AttendanceSummary[]
+}
+
+export interface AttendanceAnimal {
+  animalId: number
+  visualTag: string
+  name: string | null
+  markings: string | null
+  present: boolean
+  /** Sigue en el hato (activo). */
+  active: boolean
+}
+
+export interface AttendanceDetail extends AttendanceSummary {
+  animals: AttendanceAnimal[]
+}
+
+export interface MissingAnimal {
+  animalId: number
+  visualTag: string
+  name: string | null
+  /** Pases de lista seguidos en los que ha faltado. */
+  absences: number
+  lastSeen: string | null
+}
+
+export interface AnimalAttendanceItem {
+  checkId: number
+  checkDate: string
+  present: boolean
+}
+
+export interface SaveAttendanceInput {
+  checkDate: string
+  feed: string | null
+  notes: string | null
+  animals: { animalId: number; present: boolean }[]
+}
